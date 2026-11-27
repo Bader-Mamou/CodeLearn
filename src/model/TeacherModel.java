@@ -35,12 +35,29 @@ public final class TeacherModel {
         return infos;
     }
 
-    public TestQuestion question(String track) {
-        return state.question(track);
+    public TestQuestion question(String track, int index) {
+        return state.question(track, index);
     }
 
-    public void saveQuestion(String track, TestQuestion question) {
-        state.setQuestion(track, question);
+    public String addQuestion(String track, TestQuestion question) {
+        if (!languages().contains(track)) {
+            return "Vous n'enseignez pas ce langage.";
+        }
+        return state.addQuestion(track, question);
+    }
+
+    public String updateQuestion(String track, int index, TestQuestion question) {
+        if (!languages().contains(track)) {
+            return "Vous n'enseignez pas ce langage.";
+        }
+        return state.updateQuestion(track, index, question);
+    }
+
+    public String deleteQuestion(String track, int index) {
+        if (!languages().contains(track)) {
+            return "Vous n'enseignez pas ce langage.";
+        }
+        return state.deleteQuestion(track, index);
     }
 
     public TeacherSummary summary() {
@@ -57,7 +74,7 @@ public final class TeacherModel {
         String name = account == null ? session.displayName() : account.name();
         return new TeacherSummary(name,
                 List.of(
-                        new StatInfo("Apprenants", String.valueOf(students.size()), Tone.PURPLE),
+                        new StatInfo("Étudiants", String.valueOf(students.size()), Tone.PURPLE),
                         new StatInfo("Cours", String.valueOf(courses.size()), Tone.GREEN),
                         new StatInfo("Langages", String.valueOf(languages().size()), Tone.AMBER),
                         new StatInfo("Taux de r\u00e9ussite", success + "%", Tone.PURPLE)),
@@ -68,18 +85,19 @@ public final class TeacherModel {
         return state.coursesFor(languages());
     }
 
-    public String addCourse(String track, String title, String description) {
+    public String addCourse(String track, int level, String title, String description) {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
-        return state.addCourse(track, title, description);
+        return state.addCourse(track, level, title, description);
     }
 
-    public String updateCourse(String id, String track, String title, String description) {
+    public String updateCourse(String id, String track, int level, String title,
+                               String description) {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
-        return state.updateCourse(id, track, title, description);
+        return state.updateCourse(id, track, level, title, description);
     }
 
     public String deleteCourse(String id) {
@@ -93,11 +111,50 @@ public final class TeacherModel {
         return state.deleteCourse(id);
     }
 
+    public List<ExerciseItem> exercises() {
+        return state.exercisesFor(languages());
+    }
+
+    public String addExercise(String track, int level, String title, String description,
+                              String difficulty, String expectedKeyword) {
+        if (!languages().contains(track)) {
+            return "Vous n'enseignez pas ce langage.";
+        }
+        return state.addExercise(track, level, title, description, difficulty, expectedKeyword);
+    }
+
+    public String updateExercise(String id, String track, int level, String title,
+                                 String description, String difficulty,
+                                 String expectedKeyword) {
+        ExerciseItem exercise = state.exercise(id);
+        if (exercise == null) {
+            return "Exercice introuvable.";
+        }
+        if (!languages().contains(exercise.track()) || !languages().contains(track)) {
+            return "Cet exercice ne fait pas partie de vos langages.";
+        }
+        return state.updateExercise(id, track, level, title, description, difficulty, expectedKeyword);
+    }
+
+    public String deleteExercise(String id) {
+        ExerciseItem exercise = state.exercise(id);
+        if (exercise == null) {
+            return "Exercice introuvable.";
+        }
+        if (!languages().contains(exercise.track())) {
+            return "Cet exercice ne fait pas partie de vos langages.";
+        }
+        return state.deleteExercise(id);
+    }
+
     public List<TeacherQuestion> questions() {
         List<TeacherQuestion> questions = new ArrayList<>();
         for (String code : languages()) {
-            questions.add(new TeacherQuestion(code, ProgrammingLanguages.label(code),
-                    state.question(code)));
+            List<TestQuestion> trackQuestions = state.questions(code);
+            for (int i = 0; i < trackQuestions.size(); i++) {
+                questions.add(new TeacherQuestion(code, ProgrammingLanguages.label(code), i,
+                        trackQuestions.size(), trackQuestions.get(i)));
+            }
         }
         return questions;
     }

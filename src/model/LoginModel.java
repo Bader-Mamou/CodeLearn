@@ -1,8 +1,6 @@
 package model;
 
-import java.util.List;
-
-/** Login model: available roles and in-memory authentication. */
+/** Login model: in-memory authentication. */
 public final class LoginModel {
 
     private final AppState state;
@@ -11,12 +9,8 @@ public final class LoginModel {
         this.state = state;
     }
 
-    public List<Role> roles() {
-        return List.of(Role.values());
-    }
-
-    /** Returns a session when the credentials match the selected role. */
-    public Session authenticate(String username, String password, Role role) {
-        return state.authenticate(username, password, role);
+    /** Returns a session when the credentials are valid, whatever the role. */
+    public Session authenticate(String username, String password) {
+        return state.authenticate(username, password);
     }
 }

@@ -6,6 +6,10 @@ import java.util.Map;
 
 /** Learning data for the student workspace, backed by {@link AppState}. */
 public final class StudentModel {
+
+    /** Number of levels in the learning path. */
+    public static final int LEVEL_COUNT = 3;
+
     private final Session session;
     private final AppState state;
 
@@ -55,7 +59,7 @@ public final class StudentModel {
                 fill(t.get("eyebrow"), track),
                 fill(t.get("heroTitle"), track),
                 t.get("heroSubtitle"),
-                currentLevel(t),
+                levelName(t),
                 progress.percent(),
                 streak(),
                 levels(),
@@ -67,8 +71,8 @@ public final class StudentModel {
                 activities(t));
     }
 
-    private String currentLevel(Map<String, String> t) {
-        return switch (progress().levelNumber()) {
+    private String levelName(Map<String, String> t) {
+        return switch (currentLevel()) {
             case 3 -> t.get("level3");
             case 2 -> t.get("level2");
             default -> t.get("level1");
@@ -175,32 +179,110 @@ public final class StudentModel {
                         t.get("time.dayBefore"), "", Tone.GREEN));
     }
 
+    /* ============================================================ LEVELS */
+
+    /** Identifier of the level the student is currently working on. */
+    public int currentLevel() {
+        int current = 1;
+        for (int level = 2; level <= LEVEL_COUNT; level++) {
+            if (levelUnlocked(level)) {
+                current = level;
+            } else {
+                break;
+            }
+        }
+        return current;
+    }
+
+    /** A level is unlocked when the previous one has been fully completed. */
+    public boolean levelUnlocked(int level) {
+        if (level <= 1) {
+            return true;
+        }
+        return levelCompleted(level - 1);
+    }
+
+    /**
+     * A level is completed when every course of the level, every exercise of
+     * the level, and the level test (score above 60%) are done.
+     */
+    public boolean levelCompleted(int level) {
+        StudentProgress progress = progress();
+        List<CourseItem> levelCourses = state.courses().stream()
+                .filter(course -> course.track().equals(trackCode())
+                        && course.level() == level)
+                .toList();
+        boolean allCoursesDone = levelCourses.stream().allMatch(course ->
+                progress.completedCourses().contains(courseKey(course)));
+        if (!allCoursesDone) {
+            return false;
+        }
+        List<ExerciseItem> levelExercises = state.exercisesFor(List.of(trackCode())).stream()
+                .filter(exercise -> exercise.level() == level)
+                .toList();
+        boolean allExercisesDone = levelExercises.stream().allMatch(exercise ->
+                progress.completedExercises().contains(exerciseKey(exercise.id())));
+        if (!allExercisesDone) {
+            return false;
+        }
+        return progress.levelTestPassed(level);
+    }
+
     public List<LevelInfo> levels() {
         StudentTexts t = StudentTexts.forLanguage(session.language());
         String track = trackLabel();
-        int level = progress().levelNumber();
-        return List.of(
-                new LevelInfo(t.l1Tag(), t.l1Name(), fill(t.l1Desc(), track), t.l1Status(), true),
-                new LevelInfo(t.l2Tag(), t.l2Name(), fill(t.l2Desc(), track),
-                        level >= 2 ? t.l1Status() : t.l2Status(), level >= 2),
-                new LevelInfo(t.l3Tag(), t.l3Name(), fill(t.l3Desc(), track),
-                        level >= 3 ? t.l1Status() : t.l3Status(), level >= 3));
+        List<LevelInfo> result = new ArrayList<>();
+        for (int level = 1; level <= LEVEL_COUNT; level++) {
+            result.add(new LevelInfo(levelTag(t, level), levelName(t, level),
+                    levelDescription(t, level, track), levelStatus(t, level),
+                    levelUnlocked(level)));
+        }
+        return result;
     }
 
+    private String levelTag(StudentTexts t, int level) {
+        return switch (level) {
+            case 1 -> t.l1Tag();
+            case 2 -> t.l2Tag();
+            default -> t.l3Tag();
+        };
+    }
+
+    private String levelName(StudentTexts t, int level) {
+        return switch (level) {
+            case 1 -> t.l1Name();
+            case 2 -> t.l2Name();
+            default -> t.l3Name();
+        };
+    }
+
+    private String levelDescription(StudentTexts t, int level, String track) {
+        return switch (level) {
+            case 1 -> fill(t.l1Desc(), track);
+            case 2 -> fill(t.l2Desc(), track);
+            default -> fill(t.l3Desc(), track);
+        };
+    }
+
+    private String levelStatus(StudentTexts t, int level) {
+        if (levelCompleted(level)) {
+            return t.levelDone();
+        }
+        return levelUnlocked(level) ? t.levelUnlocked() : t.levelLocked();
+    }
+
+    /* ============================================================== COURSES */
+
     public List<CourseInfo> courses() {
-        List<CourseInfo> result = new ArrayList<>();
         StudentProgress progress = progress();
-        int index = 0;
+        List<CourseInfo> result = new ArrayList<>();
         for (CourseItem item : state.courses()) {
-            if (!item.track().equals(trackCode())) {
+            if (!item.track().equals(trackCode()) || !levelUnlocked(item.level())) {
                 continue;
             }
             boolean done = progress.completedCourses().contains(courseKey(item));
-            boolean first = index == 0;
-            result.add(new CourseInfo(item.id(), item.title(), item.description(),
-                    done ? doneLabel() : openLabel(),
-                    done || first ? Tone.GREEN : Tone.AMBER));
-            index++;
+            result.add(new CourseInfo(item.id(), item.level(), item.title(), item.description(),
+                    done ? doneLabel() : openLabel(), done ? Tone.GREEN : Tone.AMBER));
         }
         return result;
     }
@@ -220,77 +302,138 @@ public final class StudentModel {
                 new ActivityInfo(title, now(), "", Tone.GREEN));
     }
 
+    /* ============================================================ EXERCISES */
+
     public List<ExerciseInfo> exercises() {
         StudentProgress progress = progress();
-        return List.of(
-                new ExerciseInfo("Afficher Bonjour",
-                        "\u00c9crire un programme qui affiche \u00ab Bonjour \u00bb dans la console.",
-                        "Facile", Tone.GREEN, progress.completedExercises().contains(exerciseKey("Afficher Bonjour"))),
-                new ExerciseInfo("Somme de deux nombres",
-                        "Lire deux entiers saisis par l'utilisateur et afficher leur somme.",
-                        "Facile", Tone.GREEN, progress.completedExercises().contains(exerciseKey("Somme de deux nombres"))));
+        List<ExerciseInfo> result = new ArrayList<>();
+        for (ExerciseItem item : state.exercisesFor(List.of(trackCode()))) {
+            if (!levelUnlocked(item.level())) {
+                continue;
+            }
+            result.add(new ExerciseInfo(item.id(), item.level(), item.title(), item.description(),
+                    item.difficulty(), toneForLevel(item.difficulty()),
+                    progress.completedExercises().contains(exerciseKey(item.id())),
+                    item.expectedKeyword()));
+        }
+        return result;
     }
 
-    private String exerciseKey(String title) {
-        return trackCode() + "|" + title;
+    private Tone toneForLevel(String level) {
+        if (level == null) {
+            return Tone.MUTED;
+        }
+        String value = level.toLowerCase();
+        if (value.startsWith("difficile")) {
+            return Tone.RED;
+        }
+        if (value.startsWith("moyen")) {
+            return Tone.AMBER;
+        }
+        return Tone.GREEN;
+    }
+
+    private String exerciseKey(String id) {
+        return trackCode() + "|" + id;
     }
 
     public TestResult submitExercise(ExerciseInfo exercise, String code) {
         if (code == null || code.isBlank()) {
             return new TestResult(false, 0, "\u00c9crivez votre solution avant de la v\u00e9rifier.");
         }
-        String expected = switch (trackCode()) {
-            case "python" -> "print";
-            case "javascript" -> "console.log";
-            case "cpp" -> "cout";
-            default -> "system.out.println";
-        };
-        String display = switch (trackCode()) {
-            case "python" -> "print()";
-            case "javascript" -> "console.log()";
-            case "cpp" -> "std::cout";
-            default -> "System.out.println()";
-        };
-        boolean correct = code.toLowerCase().contains(expected);
+        if (!levelUnlocked(exercise.level())) {
+            return new TestResult(false, 0, "Ce niveau n'est pas encore accessible.");
+        }
+        String expected = exercise.expectedKeyword();
+        if (expected == null || expected.isBlank()) {
+            expected = switch (trackCode()) {
+                case "python" -> "print";
+                case "javascript" -> "console.log";
+                case "cpp" -> "cout";
+                default -> "System.out.println";
+            };
+        }
+        boolean correct = code.toLowerCase().contains(expected.toLowerCase());
         if (correct) {
             String title = english() ? "Exercise completed: " + exercise.title()
                     : "Exercice r\u00e9ussi : " + exercise.title();
-            progress().completeExercise(exerciseKey(exercise.title()),
+            progress().completeExercise(exerciseKey(exercise.id()),
                     new ActivityInfo(title, now(), "", Tone.GREEN));
             return new TestResult(true, 100,
-                    "Bravo ! Votre solution contient l'instruction attendue (" + display + ").");
+                    "Bravo ! Votre solution contient l'instruction attendue (" + expected + ").");
         }
         return new TestResult(false, 0,
-                "Votre solution ne contient pas encore l'instruction attendue : " + display + ".");
+                "Votre solution doit contenir : " + expected + ".");
     }
 
-    public TestQuestion testQuestion() {
-        return state.question(trackCode());
+    /* ============================================================== TESTS */
+
+    public List<TestQuestion> testQuestions(int level) {
+        return state.questions(trackCode(), level);
     }
 
-    public TestResult submitTest(int selected) {
-        TestQuestion question = testQuestion();
-        if (selected < 0 || selected >= question.options().size()) {
-            return new TestResult(false, 0, "S\u00e9lectionnez une r\u00e9ponse avant de valider.");
+    public List<LevelTestInfo> levelTests() {
+        StudentTexts t = StudentTexts.forLanguage(session.language());
+        List<LevelTestInfo> result = new ArrayList<>();
+        for (int level = 1; level <= LEVEL_COUNT; level++) {
+            List<TestQuestion> questions = testQuestions(level);
+            int best = progress().bestLevelScore(level);
+            boolean passed = progress().levelTestPassed(level);
+            String label = "Niveau " + level + " - " + levelName(t, level);
+            result.add(new LevelTestInfo(level, label, questions.size(), best, passed,
+                    levelUnlocked(level)));
         }
-        boolean correct = selected == question.correctIndex();
-        int score = correct ? 100 : 40;
-        String title = correct
-                ? (english() ? "Test passed: " + score + "%" : "Test r\u00e9ussi : " + score + "%")
-                : (english() ? "Test attempt: " + score + "%" : "Test tent\u00e9 : " + score + "%");
-        progress().addTestScore(score, new ActivityInfo(title, now(), "", Tone.GREEN));
-        String message = correct
-                ? "Bonne r\u00e9ponse ! Score : " + score + "%."
-                : "R\u00e9ponse incorrecte. La bonne r\u00e9ponse \u00e9tait : "
-                + question.options().get(question.correctIndex()) + ".";
-        return new TestResult(correct, score, message);
+        return result;
     }
+
+    public TestResult submitTest(int level, List<Integer> selectedOptions) {
+        List<TestQuestion> questions = testQuestions(level);
+        if (questions.isEmpty()) {
+            return new TestResult(false, 0, "Aucun test n'est disponible pour ce niveau.");
+        }
+        if (selectedOptions == null || selectedOptions.size() != questions.size()) {
+            return new TestResult(false, 0, "R\u00e9pondez \u00e0 toutes les questions avant de valider.");
+        }
+
+        int correctCount = 0;
+        StringBuilder corrections = new StringBuilder();
+        for (int i = 0; i < questions.size(); i++) {
+            Integer selected = selectedOptions.get(i);
+            TestQuestion question = questions.get(i);
+            if (selected == null || selected < 0 || selected >= question.options().size()) {
+                return new TestResult(false, 0, "R\u00e9pondez \u00e0 toutes les questions avant de valider.");
+            }
+            if (selected == question.correctIndex()) {
+                correctCount++;
+            } else {
+                corrections.append("\n\u2022 Question ").append(i + 1).append(" : ")
+                        .append(question.options().get(question.correctIndex()));
+            }
+        }
+
+        int score = (int) Math.round(100.0 * correctCount / questions.size());
+        boolean passed = score >= StudentProgress.PASS_THRESHOLD;
+        String title = passed
+                ? (english() ? "Test passed: " + score + "%" : "Test r\u00e9ussi : " + score + "%")
+                : (english() ? "Test failed: " + score + "%" : "Test \u00e9chou\u00e9 : " + score + "%");
+        progress().addTestScore(level, score, new ActivityInfo(title, now(), "",
+                passed ? Tone.GREEN : Tone.AMBER));
+
+        String message = "Score : " + score + " % (" + correctCount + " / " + questions.size() + "). "
+                + (passed
+                        ? "Bravo, vous ma\u00eetessez ce QCM."
+                        : "Il faut au moins 60 % pour r\u00e9ussir.")
+                + (corrections.length() == 0 ? "" : "\n\nCorrig\u00e9 des erreurs :" + corrections);
+        return new TestResult(passed, score, message);
+    }
+
+    /* ============================================================= PROGRESS */
 
     public ProgressInfo progressInfo() {
         StudentProgress progress = progress();
         int percent = progress.percent();
-        int total = 0;
         int done = 0;
+        int total = 0;
         for (CourseItem item : state.courses()) {
             if (item.track().equals(trackCode())) {
                 total++;
@@ -299,20 +442,21 @@ public final class StudentModel {
                 }
             }
         }
-        String note = "Niveau " + progress.levelNumber() + " sur 3 \u00b7 "
+        String note = "Niveau " + currentLevel() + " sur " + LEVEL_COUNT + " \u00b7 "
                 + done + " cours termin\u00e9" + (done > 1 ? "s" : "") + " sur " + total;
         return new ProgressInfo(percent, percent + "%", note);
     }
 
     public ProfileInfo profile() {
         StudentTexts t = StudentTexts.forLanguage(session.language());
-        String levelName = switch (progress().levelNumber()) {
+        String currentLevelName = switch (currentLevel()) {
             case 3 -> t.l3Name();
             case 2 -> t.l2Name();
             default -> t.l1Name();
         };
-        return new ProfileInfo(userName(), "Apprenant", trackLabel(),
-                "Niveau " + progress().levelNumber() + " \u2014 " + levelName,
+        String levelName = currentLevelName;
+        return new ProfileInfo(userName(), "\u00c9tudiant", trackLabel(),
+                "Niveau " + currentLevel() + " \u2014 " + levelName,
                 session.language(), trackCode());
     }
 

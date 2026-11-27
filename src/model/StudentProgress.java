@@ -1,19 +1,24 @@
 package model;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
  * Mutable learning state of one student: completed courses and exercises,
- * test scores and the recent activity feed.
+ * per-level best test scores and the recent activity feed.
  */
 public final class StudentProgress {
 
+    /** Minimum score required to pass a level test. */
+    public static final int PASS_THRESHOLD = 60;
+
     private final Set<String> completedCourses = new LinkedHashSet<>();
     private final Set<String> completedExercises = new LinkedHashSet<>();
-    private final List<Integer> testScores = new ArrayList<>();
+    private final Map<Integer, Integer> bestTestScores = new LinkedHashMap<>();
     private final List<ActivityInfo> activities = new ArrayList<>();
 
     public Set<String> completedCourses() {
@@ -24,8 +29,20 @@ public final class StudentProgress {
         return completedExercises;
     }
 
+    /** Best score achieved on each level test (missing levels map to {@code null}). */
+    public Map<Integer, Integer> bestTestScores() {
+        return bestTestScores;
+    }
+
     public List<Integer> testScores() {
-        return testScores;
+        List<Integer> result = new ArrayList<>();
+        for (int level = 1; level <= StudentModel.LEVEL_COUNT; level++) {
+            Integer best = bestTestScores.get(level);
+            if (best != null) {
+                result.add(best);
+            }
+        }
+        return result;
     }
 
     public List<ActivityInfo> activities() {
@@ -48,9 +65,18 @@ public final class StudentProgress {
         return added;
     }
 
-    public void addTestScore(int score, ActivityInfo activity) {
-        testScores.add(score);
+    public void addTestScore(int level, int score, ActivityInfo activity) {
+        bestTestScores.merge(level, score, Math::max);
         addActivity(activity);
+    }
+
+    public int bestLevelScore(int level) {
+        Integer best = bestTestScores.get(level);
+        return best == null ? 0 : best;
+    }
+
+    public boolean levelTestPassed(int level) {
+        return bestLevelScore(level) >= PASS_THRESHOLD;
     }
 
     public void addActivity(ActivityInfo activity) {
@@ -64,20 +90,20 @@ public final class StudentProgress {
     }
 
     public int averageScore() {
-        if (testScores.isEmpty()) {
+        if (bestTestScores.isEmpty()) {
             return 0;
         }
         int total = 0;
-        for (int score : testScores) {
+        for (int score : bestTestScores.values()) {
             total += score;
         }
-        return total / testScores.size();
+        return total / bestTestScores.size();
     }
 
     public int passedTests() {
         int passed = 0;
-        for (int score : testScores) {
-            if (score >= 60) {
+        for (int level = 1; level <= StudentModel.LEVEL_COUNT; level++) {
+            if (levelTestPassed(level)) {
                 passed++;
             }
         }
@@ -96,21 +122,10 @@ public final class StudentProgress {
     public String totalTime() {
         int minutes = completedCourses.size() * 45
                 + completedExercises.size() * 20
-                + testScores.size() * 15;
+                + bestTestScores.size() * 15;
         if (minutes < 60) {
             return minutes + "min";
         }
         return (minutes / 60) + "h " + (minutes % 60) + "min";
-    }
-
-    public int levelNumber() {
-        int percent = percent();
-        if (percent >= 80) {
-            return 3;
-        }
-        if (percent >= 50) {
-            return 2;
-        }
-        return 1;
     }
 }

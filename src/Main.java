@@ -1,20 +1,16 @@
 import controller.ApplicationController;
+import javafx.application.Application;
+import javafx.stage.Stage;
 
-import javax.swing.*;
+/** JavaFX entry point. */
+public class Main extends Application {
 
-public class Main {
+    @Override
+    public void start(Stage stage) {
+        new ApplicationController(stage).start();
+    }
 
     public static void main(String[] args) {
-        System.setProperty("awt.useSystemAAFontSettings", "on");
-        System.setProperty("swing.aatext", "true");
-
-        SwingUtilities.invokeLater(() -> {
-            try {
-                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-            } catch (Exception ignored) {
-            }
-            ApplicationController controller = new ApplicationController();
-            controller.start();
-        });
+        launch(args);
     }
 }

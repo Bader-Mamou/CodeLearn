@@ -43,7 +43,7 @@ public final class StudentController implements StudentView.Listener {
                 view.showExercises(model.exercises());
                 break;
             case "Tests":
-                view.showTest(model.testQuestion());
+                view.showTests(model.levelTests());
                 break;
             case "Ma progression":
                 view.showProgress(model.progressInfo());
@@ -98,15 +98,25 @@ public final class StudentController implements StudentView.Listener {
     }
 
     @Override
+    public void onOpenTest(int level) {
+        if (!model.levelUnlocked(level)) {
+            view.showInfo("Ce niveau n'est pas encore accessible. Terminez le niveau "
+                    + (level - 1) + " pour le débloquer.");
+            return;
+        }
+        view.showTest(level, model.testQuestions(level));
+    }
+
+    @Override
     public void onSubmitExercise(ExerciseInfo exercise, String code) {
         TestResult result = model.submitExercise(exercise, code);
         view.showExerciseResult(exercise, result);
     }
 
     @Override
-    public void onSubmitTest(int selectedOption) {
-        TestResult result = model.submitTest(selectedOption);
-        view.showTestResult(result, model.testQuestion());
+    public void onSubmitTest(int level, List<Integer> selectedOptions) {
+        TestResult result = model.submitTest(level, selectedOptions);
+        view.showTestResult(level, result, model.testQuestions(level));
     }
 
     @Override

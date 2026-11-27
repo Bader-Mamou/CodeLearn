@@ -1,6 +1,5 @@
 package controller;
 
-import model.ProgrammingLanguages;
 import model.TestQuestion;
 import model.TeacherModel;
 import view.TeacherView;
@@ -35,8 +34,11 @@ public final class TeacherController implements TeacherView.Listener {
             case "Niveaux":
                 view.showLevels(model.levels(), model.languageInfos());
                 break;
-            case "\u00c9valuations":
-                view.showEvaluations(model.questions());
+            case "Exercices":
+                view.showExercises(model.exercises(), model.languageInfos());
+                break;
+            case "Tests":
+                view.showEvaluations(model.questions(), model.languageInfos());
                 break;
             case "Suivi des apprenants":
                 view.showStudents(model.students());
@@ -53,10 +55,10 @@ public final class TeacherController implements TeacherView.Listener {
     }
 
     @Override
-    public void onSaveCourse(String id, String track, String title, String description) {
+    public void onSaveCourse(String id, String track, int level, String title, String description) {
         String error = id == null
-                ? model.addCourse(track, title, description)
-                : model.updateCourse(id, track, title, description);
+                ? model.addCourse(track, level, title, description)
+                : model.updateCourse(id, track, level, title, description);
         if (error != null) {
             view.showInfo(error);
             return;
@@ -79,20 +81,53 @@ public final class TeacherController implements TeacherView.Listener {
     }
 
     @Override
-    public void onSaveQuestion(String track, int correctIndex) {
-        TestQuestion current = model.question(track);
-        if (current == null) {
-            view.showInfo("\u00c9valuation introuvable.");
+    public void onSaveQuestion(String track, int questionIndex, int level, String prompt,
+                               String hint, List<String> options, int correctIndex) {
+        TestQuestion question = new TestQuestion(level, prompt, hint, options, correctIndex);
+        String error = questionIndex < 0
+                ? model.addQuestion(track, question)
+                : model.updateQuestion(track, questionIndex, question);
+        if (error != null) {
+            view.showInfo(error);
             return;
         }
-        if (correctIndex < 0 || correctIndex >= current.options().size()) {
-            view.showInfo("S\u00e9lectionnez une r\u00e9ponse valide.");
-            return;
-        }
-        model.saveQuestion(track, new TestQuestion(current.prompt(), current.hint(),
-                current.options(), correctIndex));
-        view.showInfo("Bonne r\u00e9ponse mise \u00e0 jour pour "
-                + ProgrammingLanguages.label(track) + ".");
+        view.showInfo(questionIndex < 0 ? "Question cr\u00e9\u00e9e." : "Question mise \u00e0 jour.");
         onNavigate("\u00c9valuations");
+    }
+
+    @Override
+    public void onDeleteQuestion(String track, int questionIndex) {
+        String error = model.deleteQuestion(track, questionIndex);
+        if (error != null) {
+            view.showInfo(error);
+            return;
+        }
+        view.showInfo("Question supprim\u00e9e.");
+        onNavigate("\u00c9valuations");
+    }
+
+    @Override
+    public void onSaveExercise(String id, String track, int level, String title,
+                               String description, String difficulty, String expectedKeyword) {
+        String error = id == null
+                ? model.addExercise(track, level, title, description, difficulty, expectedKeyword)
+                : model.updateExercise(id, track, level, title, description, difficulty, expectedKeyword);
+        if (error != null) {
+            view.showInfo(error);
+            return;
+        }
+        view.showInfo(id == null ? "Exercice cr\u00e9\u00e9." : "Exercice mis \u00e0 jour.");
+        onNavigate("Exercices");
+    }
+
+    @Override
+    public void onDeleteExercise(String id) {
+        String error = model.deleteExercise(id);
+        if (error != null) {
+            view.showInfo(error);
+            return;
+        }
+        view.showInfo("Exercice supprim\u00e9.");
+        onNavigate("Exercices");
     }
 }

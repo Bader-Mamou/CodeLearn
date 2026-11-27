@@ -1,7 +1,6 @@
 package controller;
 
 import model.LoginModel;
-import model.Role;
 import model.Session;
 import view.LoginView;
 
@@ -9,7 +8,9 @@ import view.LoginView;
 public final class LoginController implements LoginView.Listener {
 
     public interface Listener {
-        void onLogin(String username, String password, Role role);
+        void onLogin(String username, String password);
+
+        void onOpenSignUp();
     }
 
     private final LoginModel model;
@@ -24,17 +25,21 @@ public final class LoginController implements LoginView.Listener {
 
     public void start() {
         view.setListener(this);
-        view.setRoles(model.roles());
     }
 
     @Override
-    public void onLogin(String username, String password, Role role) {
-        listener.onLogin(username, password, role);
+    public void onLogin(String username, String password) {
+        listener.onLogin(username, password);
+    }
+
+    @Override
+    public void onOpenSignUp() {
+        listener.onOpenSignUp();
     }
 
     /** Authenticates and returns a session, or {@code null}. */
-    public Session authenticate(String username, String password, Role role) {
-        return model.authenticate(username, password, role);
+    public Session authenticate(String username, String password) {
+        return model.authenticate(username, password);
     }
 
     public void showError(String message) {

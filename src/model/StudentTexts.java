@@ -17,6 +17,7 @@ public record StudentTexts(
         String l1Tag, String l1Name, String l1Desc, String l1Status,
         String l2Tag, String l2Name, String l2Desc, String l2Status,
         String l3Tag, String l3Name, String l3Desc, String l3Status,
+        String levelUnlocked, String levelLocked, String levelDone,
         String brandTagline, String daysUnit, String recordLabel,
         String yesterday, String dayBefore) {
 
@@ -40,10 +41,11 @@ public record StudentTexts(
                     "Level 3", "Advanced",
                     "Master advanced concepts: threads, collections, design patterns...",
                     "Locked",
+                    "Unlocked", "Locked", "Completed",
                     "Learn. Practice. Progress.", "days", "Record",
                     "Yesterday", "Day before");
             default -> new StudentTexts(
-                    "Apprenant",
+                    "Étudiant",
                     "Accueil", "Mes cours", "Exercices", "Tests",
                     "Ma progression", "Mon profil", "D\u00e9connexion",
                     "Niveau Actuel", "Progression", "Globale",
@@ -60,6 +62,7 @@ public record StudentTexts(
                     "Niveau 3", "Avanc\u00e9",
                     "Ma\u00eetrisez les concepts avanc\u00e9s : threads, collections, design patterns...",
                     "Verrouill\u00e9",
+                    "Déverrouill\u00e9", "Verrouill\u00e9", "Termin\u00e9",
                     "Apprendre. Pratiquez. Progresser.", "jours", "Record",
                     "Hier", "Avant-hier");
         };

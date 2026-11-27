@@ -2,7 +2,7 @@ package model;
 
 /** The three demo roles supported by the prototype. */
 public enum Role {
-    STUDENT("Apprenant", "student", "Badreddine"),
+    STUDENT("Étudiant", "student", "Badreddine"),
     TEACHER("Enseignant", "teacher", "Sara"),
     ADMIN("Administrateur", "admin", "Admin");
 

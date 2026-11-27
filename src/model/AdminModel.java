@@ -35,7 +35,7 @@ public final class AdminModel {
                 List.of(
                         new StatInfo("Utilisateurs", String.valueOf(state.users().size()), Tone.PURPLE),
                         new StatInfo("Enseignants", String.valueOf(teacherCount), Tone.GREEN),
-                        new StatInfo("Apprenants", String.valueOf(studentCount), Tone.AMBER),
+                        new StatInfo("Étudiants", String.valueOf(studentCount), Tone.AMBER),
                         new StatInfo("Administrateurs", String.valueOf(adminCount), Tone.RED)),
                 users(), systemStatuses(), state.availableProgrammingLanguages());
     }
@@ -61,7 +61,7 @@ public final class AdminModel {
         return switch (role) {
             case TEACHER -> "Enseignant";
             case ADMIN -> "Administrateur";
-            default -> "Apprenant";
+            default -> "Étudiant";
         };
     }
 
@@ -126,7 +126,7 @@ public final class AdminModel {
 
     public List<RoleInfo> roles() {
         return List.of(
-                new RoleInfo("Apprenant",
+                new RoleInfo("Étudiant",
                         "Acc\u00e8s aux cours, exercices, tests et progression.", Tone.PURPLE),
                 new RoleInfo("Enseignant",
                         "Gestion des cours, des niveaux, des \u00e9valuations et du suivi.", Tone.GREEN),
@@ -141,7 +141,7 @@ public final class AdminModel {
         return List.of(
                 new SystemStatus("Comptes actifs", active + " / " + state.users().size(), Tone.GREEN),
                 new SystemStatus("Cours disponibles", String.valueOf(state.courses().size()), Tone.GREEN),
-                new SystemStatus("Langages enseign\u00e9s",
+                new SystemStatus("Langages",
                         languages.isEmpty() ? "Aucun" : String.join(", ", languages), Tone.AMBER));
     }
 }

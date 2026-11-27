@@ -14,7 +14,8 @@ public final class AppState {
 
     private final List<UserAccount> users = new ArrayList<>();
     private final List<CourseItem> courses = new ArrayList<>();
-    private final Map<String, TestQuestion> questions = new HashMap<>();
+    private final List<ExerciseItem> exercises = new ArrayList<>();
+    private final Map<String, List<TestQuestion>> questions = new HashMap<>();
     private final Map<String, StudentProgress> progress = new HashMap<>();
 
     private Session session;
@@ -22,6 +23,7 @@ public final class AppState {
     public AppState() {
         seedUsers();
         seedCourses();
+        seedExercises();
         seedQuestions();
         seedProgress();
     }
@@ -59,6 +61,11 @@ public final class AppState {
         return null;
     }
 
+    /** Authenticates an account and infers its role from the stored account. */
+    public Session authenticate(String username, String password) {
+        return authenticate(username, password, null);
+    }
+
     public Session authenticate(String username, String password, Role role) {
         UserAccount user = user(username);
         if (user == null || !user.active()) {
@@ -72,6 +79,22 @@ public final class AppState {
         }
         return new Session(user.role(), user.username(), user.name(),
                 user.language(), user.track());
+    }
+
+    /**
+     * Self-registration is reserved to students. Teacher and administrator
+     * accounts are always created from the administrator workspace.
+     */
+    public String registerStudent(String name, String username, String password) {
+        String error = addUser(name, username, password, Role.STUDENT, "java", List.of());
+        if (error != null) {
+            return error;
+        }
+        UserAccount account = user(username);
+        if (account != null) {
+            account.setLanguage("fr");
+        }
+        return null;
     }
 
     /** Adds an account, returning an error message or {@code null} on success. */
@@ -201,27 +224,28 @@ public final class AppState {
         return null;
     }
 
-    public String addCourse(String track, String title, String description) {
-        String error = validateCourse(track, title, description);
+    public String addCourse(String track, int level, String title, String description) {
+        String error = validateCourse(track, level, title, description);
         if (error != null) {
             return error;
         }
-        courses.add(new CourseItem(UUID.randomUUID().toString(), track,
+        courses.add(new CourseItem(UUID.randomUUID().toString(), track, level,
                 title.trim(), description.trim()));
         return null;
     }
 
-    public String updateCourse(String id, String track, String title, String description) {
+    public String updateCourse(String id, String track, int level, String title,
+                               String description) {
         CourseItem existing = course(id);
         if (existing == null) {
             return "Cours introuvable.";
         }
-        String error = validateCourse(track, title, description);
+        String error = validateCourse(track, level, title, description);
         if (error != null) {
             return error;
         }
         int index = courses.indexOf(existing);
-        courses.set(index, new CourseItem(id, track, title.trim(), description.trim()));
+        courses.set(index, new CourseItem(id, track, level, title.trim(), description.trim()));
         return null;
     }
 
@@ -234,9 +258,12 @@ public final class AppState {
         return null;
     }
 
-    private String validateCourse(String track, String title, String description) {
+    private String validateCourse(String track, int level, String title, String description) {
         if (track == null || ProgrammingLanguages.find(track) == null) {
             return "Choisissez un langage valide.";
+        }
+        if (level < 1 || level > 3) {
+            return "Le niveau doit \u00eatre compris entre 1 et 3.";
         }
         if (title == null || title.isBlank()) {
             return "Le titre du cours est obligatoire.";
@@ -247,14 +274,168 @@ public final class AppState {
         return null;
     }
 
-    /* ----------------------------------------------------------------- tests */
+    /* ------------------------------------------------------------- exercises */
 
-    public TestQuestion question(String track) {
-        return questions.getOrDefault(track, questions.get("java"));
+    public List<ExerciseItem> exercises() {
+        return List.copyOf(exercises);
     }
 
-    public void setQuestion(String track, TestQuestion question) {
-        questions.put(track, question);
+    public List<ExerciseItem> exercisesFor(Collection<String> tracks) {
+        return exercises.stream().filter(exercise -> tracks.contains(exercise.track())).toList();
+    }
+
+    public ExerciseItem exercise(String id) {
+        for (ExerciseItem exercise : exercises) {
+            if (exercise.id().equals(id)) {
+                return exercise;
+            }
+        }
+        return null;
+    }
+
+    public String addExercise(String track, int level, String title, String description,
+                              String difficulty, String expectedKeyword) {
+        String error = validateExercise(track, level, title, description, difficulty,
+                expectedKeyword);
+        if (error != null) {
+            return error;
+        }
+        exercises.add(new ExerciseItem(UUID.randomUUID().toString(), track, level, title.trim(),
+                description.trim(), difficulty.trim(), expectedKeyword.trim()));
+        return null;
+    }
+
+    public String updateExercise(String id, String track, int level, String title,
+                                 String description, String difficulty,
+                                 String expectedKeyword) {
+        ExerciseItem existing = exercise(id);
+        if (existing == null) {
+            return "Exercice introuvable.";
+        }
+        String error = validateExercise(track, level, title, description, difficulty,
+                expectedKeyword);
+        if (error != null) {
+            return error;
+        }
+        int index = exercises.indexOf(existing);
+        exercises.set(index, new ExerciseItem(id, track, level, title.trim(), description.trim(),
+                difficulty.trim(), expectedKeyword.trim()));
+        return null;
+    }
+
+    public String deleteExercise(String id) {
+        ExerciseItem existing = exercise(id);
+        if (existing == null) {
+            return "Exercice introuvable.";
+        }
+        exercises.remove(existing);
+        return null;
+    }
+
+    private String validateExercise(String track, int level, String title, String description,
+                                    String difficulty, String expectedKeyword) {
+        if (track == null || ProgrammingLanguages.find(track) == null) {
+            return "Choisissez un langage valide.";
+        }
+        if (level < 1 || level > 3) {
+            return "Le niveau doit \u00eatre compris entre 1 et 3.";
+        }
+        if (title == null || title.isBlank()) {
+            return "Le titre de l'exercice est obligatoire.";
+        }
+        if (description == null || description.isBlank()) {
+            return "La description de l'exercice est obligatoire.";
+        }
+        if (difficulty == null || difficulty.isBlank()) {
+            return "La difficult\u00e9 de l'exercice est obligatoire.";
+        }
+        if (expectedKeyword == null || expectedKeyword.isBlank()) {
+            return "Le mot-cl\u00e9 attendu est obligatoire.";
+        }
+        return null;
+    }
+
+    /* ----------------------------------------------------------------- tests */
+
+    public List<TestQuestion> questions(String track) {
+        List<TestQuestion> list = questions.get(track);
+        if (list == null) {
+            list = questions.get("java");
+        }
+        return list == null ? List.of() : List.copyOf(list);
+    }
+
+    /** Questions of one track restricted to a learning level. */
+    public List<TestQuestion> questions(String track, int level) {
+        return questions(track).stream().filter(question -> question.level() == level).toList();
+    }
+
+    public TestQuestion question(String track, int index) {
+        List<TestQuestion> list = questions(track);
+        return index >= 0 && index < list.size() ? list.get(index) : null;
+    }
+
+    public String addQuestion(String track, TestQuestion question) {
+        if (track == null || ProgrammingLanguages.find(track) == null) {
+            return "Choisissez un langage valide.";
+        }
+        String error = validateQuestion(question);
+        if (error != null) {
+            return error;
+        }
+        List<TestQuestion> list = new ArrayList<>(questions.getOrDefault(track, List.of()));
+        list.add(question);
+        questions.put(track, list);
+        return null;
+    }
+
+    public String updateQuestion(String track, int index, TestQuestion question) {
+        List<TestQuestion> list = new ArrayList<>(questions.getOrDefault(track, List.of()));
+        if (index < 0 || index >= list.size()) {
+            return "Question introuvable.";
+        }
+        String error = validateQuestion(question);
+        if (error != null) {
+            return error;
+        }
+        list.set(index, question);
+        questions.put(track, list);
+        return null;
+    }
+
+    public String deleteQuestion(String track, int index) {
+        List<TestQuestion> list = new ArrayList<>(questions.getOrDefault(track, List.of()));
+        if (index < 0 || index >= list.size()) {
+            return "Question introuvable.";
+        }
+        list.remove(index);
+        questions.put(track, list);
+        return null;
+    }
+
+    private String validateQuestion(TestQuestion question) {
+        if (question == null) {
+            return "Question invalide.";
+        }
+        if (question.level() < 1 || question.level() > 3) {
+            return "Le niveau doit \u00eatre compris entre 1 et 3.";
+        }
+        if (question.prompt() == null || question.prompt().isBlank()) {
+            return "L'énoncé de la question est obligatoire.";
+        }
+        if (question.options() == null || question.options().size() < 2) {
+            return "Ajoutez au moins deux options.";
+        }
+        for (String option : question.options()) {
+            if (option == null || option.isBlank()) {
+                return "Toutes les options doivent être remplies.";
+            }
+        }
+        if (question.correctIndex() < 0
+                || question.correctIndex() >= question.options().size()) {
+            return "Sélectionnez la bonne réponse.";
+        }
+        return null;
     }
 
     /* -------------------------------------------------------------- progress */
@@ -279,77 +460,161 @@ public final class AppState {
             String label = language.label();
             switch (code) {
                 case "python" -> {
-                    courses.add(new CourseItem(code + "-1", code, "Introduction \u00e0 " + label,
+                    courses.add(new CourseItem(code + "-1", code, 1, "Introduction \u00e0 " + label,
                             "Variables, types et affichage avec print()."));
-                    courses.add(new CourseItem(code + "-2", code, "Conditions et boucles",
+                    courses.add(new CourseItem(code + "-2", code, 2, "Conditions et boucles",
                             "if, elif, else, for et while."));
-                    courses.add(new CourseItem(code + "-3", code, "Programmation orient\u00e9e objet",
+                    courses.add(new CourseItem(code + "-3", code, 3, "Programmation orient\u00e9e objet",
                             "Classes, objets et h\u00e9ritage."));
                 }
                 case "javascript" -> {
-                    courses.add(new CourseItem(code + "-1", code, "Introduction \u00e0 " + label,
+                    courses.add(new CourseItem(code + "-1", code, 1, "Introduction \u00e0 " + label,
                             "Variables, types et console.log()."));
-                    courses.add(new CourseItem(code + "-2", code, "Conditions et boucles",
+                    courses.add(new CourseItem(code + "-2", code, 2, "Conditions et boucles",
                             "if, switch, for et while."));
-                    courses.add(new CourseItem(code + "-3", code, "Objets et prototypes",
+                    courses.add(new CourseItem(code + "-3", code, 3, "Objets et prototypes",
                             "Objets, fonctions et cha\u00eenes de prototypes."));
                 }
                 case "cpp" -> {
-                    courses.add(new CourseItem(code + "-1", code, "Introduction \u00e0 " + label,
+                    courses.add(new CourseItem(code + "-1", code, 1, "Introduction \u00e0 " + label,
                             "Variables, types et flux iostream."));
-                    courses.add(new CourseItem(code + "-2", code, "Conditions et boucles",
+                    courses.add(new CourseItem(code + "-2", code, 2, "Conditions et boucles",
                             "if, switch, for et while."));
-                    courses.add(new CourseItem(code + "-3", code, "Classes et h\u00e9ritage",
+                    courses.add(new CourseItem(code + "-3", code, 3, "Classes et h\u00e9ritage",
                             "Classes, objets et h\u00e9ritage en C++."));
                 }
                 default -> {
-                    courses.add(new CourseItem(code + "-1", code, "Introduction \u00e0 " + label,
+                    courses.add(new CourseItem(code + "-1", code, 1, "Introduction \u00e0 " + label,
                             "Variables, types et System.out.println()."));
-                    courses.add(new CourseItem(code + "-2", code, "Conditions et boucles",
+                    courses.add(new CourseItem(code + "-2", code, 2, "Conditions et boucles",
                             "if, switch, for et while."));
-                    courses.add(new CourseItem(code + "-3", code, "Programmation orient\u00e9e objet",
+                    courses.add(new CourseItem(code + "-3", code, 3, "Programmation orient\u00e9e objet",
                             "Classes, objets et h\u00e9ritage."));
                 }
             }
         }
     }
 
+    private void seedExercises() {
+        for (LanguageInfo language : ProgrammingLanguages.all()) {
+            String code = language.code();
+            String level1Keyword = switch (code) {
+                case "python" -> "print";
+                case "javascript" -> "console.log";
+                case "cpp" -> "cout";
+                default -> "System.out.println";
+            };
+            exercises.add(new ExerciseItem(code + "-ex-1", code, 1, "Afficher Bonjour",
+                    "Écrire un programme qui affiche « Bonjour » dans la console.",
+                    "Facile", level1Keyword));
+            exercises.add(new ExerciseItem(code + "-ex-2", code, 2, "Somme de deux nombres",
+                    "Lire deux entiers saisis par l'utilisateur et afficher leur somme.",
+                    "Moyen", switch (code) {
+                        case "python" -> "input";
+                        case "javascript" -> "prompt";
+                        case "cpp" -> "cin";
+                        default -> "Scanner";
+                    }));
+            String level3Keyword = switch (code) {
+                case "python" -> "for";
+                case "javascript" -> "for";
+                case "cpp" -> "for";
+                default -> "for";
+            };
+            exercises.add(new ExerciseItem(code + "-ex-3", code, 3, "Boucle de raffinage",
+                    "Afficher les nombres de 1 à 10 avec une boucle.", "Difficile", level3Keyword));
+        }
+    }
+
     private void seedQuestions() {
-        questions.put("java", new TestQuestion(
-                "Quelle instruction affiche Hello en Java ?",
-                "Une seule r\u00e9ponse correcte.",
-                List.of("System.out.println(\"Hello\");",
-                        "print(\"Hello\");",
-                        "console.log(\"Hello\");"), 0));
-        questions.put("python", new TestQuestion(
-                "Quelle instruction affiche Hello en Python ?",
-                "Une seule r\u00e9ponse correcte.",
-                List.of("print(\"Hello\")",
-                        "System.out.println(\"Hello\");",
-                        "console.log(\"Hello\");"), 0));
-        questions.put("javascript", new TestQuestion(
-                "Quelle instruction affiche Hello en JavaScript ?",
-                "Une seule r\u00e9ponse correcte.",
-                List.of("console.log(\"Hello\");",
-                        "print(\"Hello\")",
-                        "System.out.println(\"Hello\");"), 0));
-        questions.put("cpp", new TestQuestion(
-                "Quelle instruction affiche Hello en C++ ?",
-                "Une seule r\u00e9ponse correcte.",
-                List.of("std::cout << \"Hello\";",
-                        "print(\"Hello\")",
-                        "console.log(\"Hello\");"), 0));
+        questions.put("java", List.of(
+                new TestQuestion(1, "Quel résultat produit System.out.println(10 / 3); ?",
+                        "Les deux opérandes sont des int.",
+                        List.of("3.3333333333333335", "3", "4", "Une erreur de compilation"), 1),
+                new TestQuestion(1, "Quel modificateur limite un membre à la classe elle-même ?",
+                        "Il empêche aussi l'accès depuis les sous-classes.",
+                        List.of("protected", "public", "private", "default"), 2),
+                new TestQuestion(2, "Que s'affiche-t-il ?\nint x = 5;\nSystem.out.println(x++ + ++x);",
+                        "x++ renvoie 5 puis incrémente x ; ensuite ++x incrémente avant de renvoyer.",
+                        List.of("11", "12", "13", "10"), 1),
+                new TestQuestion(2, "Que vaut s après ce code ?\nString s = \"Java\";\ns.substring(1, 3);",
+                        "Les chaînes Java sont immuables.",
+                        List.of("\"av\"", "\"va\"", "\"Java\"", "\"ava\""), 2),
+                new TestQuestion(3, "Depuis Java 8, comment une interface peut-elle fournir une implémentation ?",
+                        "Deux mots-clés de méthode ont été ajoutés pour cela.",
+                        List.of("Uniquement avec abstract", "Avec default ou static",
+                                "Avec final ou synchronized", "C'est impossible"), 1),
+                new TestQuestion(3, "Quelle collection garantit l'unicité des éléments ?",
+                        "Seule cette structure refuse les doublons.",
+                        List.of("List", "Set", "Map", "Queue"), 1)));
+
+        questions.put("python", List.of(
+                new TestQuestion(1, "Quel est le type de 3 / 2 en Python 3 ?",
+                        "La division / renvoie toujours un type à virgule flottante.",
+                        List.of("int", "double", "Decimal", "float"), 3),
+                new TestQuestion(1, "Que vaut bool(\"False\") ?",
+                        "Toute chaîne non vide est considérée comme vraie.",
+                        List.of("False", "True", "None", "Une erreur"), 1),
+                new TestQuestion(2, "Que s'affiche-t-il ?\nx = [1, 2]\ny = x\ny.append(3)\nprint(x)",
+                        "Les listes sont mutables et y référence le même objet que x.",
+                        List.of("[1, 2, 3]", "[1, 2]", "[3]", "Une erreur"), 0),
+                new TestQuestion(2, "Que renvoie [1, 2, 3][::-1] ?",
+                        "Le pas -1 parcourt la liste à l'envers.",
+                        List.of("[1, 2, 3]", "[3, 2]", "[3, 2, 1]", "Une erreur"), 2),
+                new TestQuestion(3, "Que vaut 2 ** 3 ** 2 en Python ?",
+                        "L'opérateur ** est associatif à droite.",
+                        List.of("64", "12", "512", "256"), 2),
+                new TestQuestion(3, "Que crée une fonction contenant yield ?",
+                        "yield suspend la fonction et renvoie une valeur.",
+                        List.of("Une liste", "Un générateur", "Un dictionnaire", "Un set"), 1)));
+
+        questions.put("javascript", List.of(
+                new TestQuestion(1, "Que vaut typeof null en JavaScript ?",
+                        "C'est une particularité historique du langage.",
+                        List.of("\"null\"", "\"object\"", "\"undefined\"", "\"boolean\""), 1),
+                new TestQuestion(1, "Que vaut \"5\" - 3 ?",
+                        "L'opérateur - convertit ses opérandes en nombre.",
+                        List.of("\"53\"", "2", "NaN", "\"2\""), 1),
+                new TestQuestion(2, "Que vaut 0.1 + 0.2 === 0.3 ?",
+                        "Les nombres JavaScript sont des flottants binaires.",
+                        List.of("false", "true", "NaN", "Une erreur"), 0),
+                new TestQuestion(2, "Que s'affiche-t-il ?\nconst x = { a: 1 };\nconst y = x;\ny.a = 2;\nconsole.log(x.a);",
+                        "Les objets sont copiés par référence.",
+                        List.of("1", "undefined", "2", "Une erreur"), 2),
+                new TestQuestion(3, "Que vaut typeof NaN ?",
+                        "NaN est une valeur numérique spéciale.",
+                        List.of("\"NaN\"", "\"undefined\"", "\"object\"", "\"number\""), 3),
+                new TestQuestion(3, "Que fait Array.prototype.map ?",
+                        "Il construit un nouveau tableau en transformant chaque élément.",
+                        List.of("Modifie le tableau d'origine", "Crée un nouveau tableau transformé",
+                                "Filtre les éléments", "Trie le tableau"), 1)));
+
+        questions.put("cpp", List.of(
+                new TestQuestion(1, "Que s'affiche-t-il ?\nstd::cout << 7 / 2;",
+                        "Les deux opérandes sont des entiers.",
+                        List.of("3.5", "3", "4", "Une erreur de compilation"), 1),
+                new TestQuestion(1, "Que vaut l'expression 5 & 3 ?",
+                        "& est un ET binaire : 101 & 011.",
+                        List.of("1", "7", "8", "2"), 0),
+                new TestQuestion(2, "Que vaut a à la fin ?\nint a = 5;\na++;\n++a;\nstd::cout << a;",
+                        "Les deux instructions incrémentent a.",
+                        List.of("5", "6", "7", "8"), 2),
+                new TestQuestion(2, "Que s'affiche-t-il ?\nint x = 10;\nint& r = x;\nr = 20;\nstd::cout << x;",
+                        "r est une référence, pas une copie.",
+                        List.of("10", "20", "0", "Une erreur"), 1),
+                new TestQuestion(3, "Que s'affiche-t-il ?\nstd::string s = \"abc\";\ns += 'd';\nstd::cout << s;",
+                        "+= ajoute un caractère à la fin de la chaîne.",
+                        List.of("abc", "abcd", "abc d", "Une erreur"), 1),
+                new TestQuestion(3, "Que fait le mot-clé virtual ?",
+                        "Il permet la liaison dynamique des méthodes via l'héritage.",
+                        List.of("Empêche l'héritage", "Permet la liaison dynamique des méthodes",
+                                "Rend la méthode statique", "Alloue la mémoire"), 1)));
     }
 
     private void seedProgress() {
-        StudentProgress student = progress("etudiant");
-        student.completeCourse("java|java-1", null);
-        student.completeExercise("java|Afficher Bonjour", null);
-        student.completeExercise("java|Somme de deux nombres", null);
-        student.testScores().add(90);
-
-        StudentProgress other = progress("amine01");
-        other.completeCourse("python|python-1", null);
-        other.testScores().add(80);
+        // Fresh start: no level is completed yet, so only level 1 is unlocked and
+        // levels 2 and 3 stay locked until the student succeeds in a level test.
+        StudentProgress etudiant = progress("etudiant");
+        StudentProgress amine01 = progress("amine01");
     }
 }

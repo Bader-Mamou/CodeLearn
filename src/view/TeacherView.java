@@ -1,54 +1,84 @@
 package view;
 
+import javafx.beans.property.ReadOnlyDoubleWrapper;
+import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.event.ActionEvent;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.util.StringConverter;
 import model.ActivityInfo;
 import model.CourseItem;
+import model.ExerciseItem;
 import model.LanguageInfo;
 import model.LevelInfo;
 import model.ProgrammingLanguages;
-import model.StatInfo;
 import model.StudentOverview;
 import model.TeacherQuestion;
 import model.TeacherSummary;
+import model.TestQuestion;
 import model.Tone;
-import view.components.DashboardKit;
-import view.components.Sidebar;
-import view.components.Theme;
+import view.components.Alerts;
+import view.components.Icons;
+import view.components.TopBar;
+import view.components.Ui;
 
-import javax.swing.*;
-import javax.swing.border.EmptyBorder;
-import javax.swing.table.DefaultTableCellRenderer;
-import java.awt.*;
+import java.util.ArrayList;
 import java.util.List;
 
-/** Teacher workspace: dashboard, course management, levels, tests and follow-up. */
-public class TeacherView extends JPanel {
+/** Teacher workspace: dashboard, courses, exercises, levels, tests and follow-up. */
+public class TeacherView extends BorderPane {
 
     public interface Listener {
         void onNavigate(String page);
 
         void onLogout();
 
-        void onSaveCourse(String id, String track, String title, String description);
+        void onSaveCourse(String id, String track, int level, String title, String description);
 
         void onDeleteCourse(String id);
 
-        void onSaveQuestion(String track, int correctIndex);
+        void onSaveQuestion(String track, int questionIndex, int level, String prompt,
+                            String hint, List<String> options, int correctIndex);
+
+        void onDeleteQuestion(String track, int questionIndex);
+
+        void onSaveExercise(String id, String track, int level, String title,
+                             String description, String difficulty, String expectedKeyword);
+
+        void onDeleteExercise(String id);
     }
 
-    private final JPanel body = new JPanel(new BorderLayout());
-    private final Sidebar sidebar;
+    private final TopBar topBar;
     private Listener listener;
 
     public TeacherView() {
-        setLayout(new BorderLayout());
-        sidebar = new Sidebar("Enseignant",
-                new String[]{"Tableau de bord", "Gestion des cours", "Niveaux",
-                        "\u00c9valuations", "Suivi des apprenants"},
-                this::requestNavigate, this::requestLogout);
-        add(sidebar, BorderLayout.WEST);
-
-        body.setBackground(Theme.BG);
-        add(body, BorderLayout.CENTER);
+        getStyleClass().add("app-bg");
+        topBar = new TopBar("Enseignant",
+                new String[]{"Tableau de bord", "Gestion des cours", "Niveaux", "Exercices",
+                        "Tests", "Suivi des apprenants"},
+                new String[]{"Accueil", "Cours", "Niveaux", "Exercices", "Tests", "Suivi"},
+                new String[]{"home", "book", "layers", "code", "clipboard", "users"},
+                "Apprendre. Pratiquer. Progresser.", this::requestNavigate, this::requestLogout);
+        setTop(topBar);
     }
 
     public void setListener(Listener listener) {
@@ -56,934 +86,749 @@ public class TeacherView extends JPanel {
     }
 
     public void setSelectedPage(String page) {
-        sidebar.setSelected(page);
+        topBar.setSelected(page);
     }
 
-    /* ============================================================ DASHBOARD */
+    /* =========================================================== DASHBOARD */
     public void showDashboard(TeacherSummary summary) {
-        JPanel page = new JPanel(new BorderLayout());
-        page.setBackground(Theme.BG);
+        HBox header = Ui.hbox(18,
+                Ui.vbox(4,
+                        Ui.label("Bonjour, " + summary.name() + " !", "title-xl"),
+                        Ui.label("Voici l'activité de vos cours et de vos étudiants aujourd'hui.",
+                                "muted")),
+                Ui.grow(),
+                identity(summary.name(), "Enseignant"));
 
-        JPanel content = DashboardKit.content();
+        VBox hero = hero();
+        HBox stats = Ui.hbox(14);
+        List<String> icons = List.of("users", "book", "layers", "chart");
+        for (int i = 0; i < summary.stats().size(); i++) {
+            HBox card = Ui.statCard(summary.stats().get(i), icons.get(Math.min(i, icons.size() - 1)));
+            HBox.setHgrow(card, Priority.ALWAYS);
+            stats.getChildren().add(card);
+        }
 
-        content.add(DashboardKit.header(
-                "Bonjour, " + summary.name(),
-                "Voici l'activit\u00e9 de vos cours et de vos apprenants aujourd'hui.",
-                DashboardKit.identity(summary.name(), "Enseignant")));
-        content.add(Box.createVerticalStrut(18));
+        VBox activities = activitiesCard(summary.activities());
+        VBox quick = quickActions();
+        HBox top = Ui.hbox(16, activities, quick);
+        HBox.setHgrow(activities, Priority.ALWAYS);
+        quick.setMinWidth(280);
+        quick.setPrefWidth(300);
 
-        content.add(DashboardKit.hero(
-                "Espace enseignant",
-                "Faites progresser vos apprenants",
-                "Cr\u00e9ez vos cours, ajustez vos \u00e9valuations et suivez la progression "
-                        + "de chaque apprenant depuis un seul espace.",
-                new Color(32, 40, 76), new Color(92, 74, 204), "bookOpen",
-                List.of(
-                        DashboardKit.heroButton("G\u00e9rer mes cours", "\u270E",
-                                new Color(61, 50, 158), true,
-                                () -> requestNavigate("Gestion des cours")),
-                        DashboardKit.heroButton("Suivre les apprenants", "\u2192",
-                                Color.WHITE, false,
-                                () -> requestNavigate("Suivi des apprenants")))));
-        content.add(Box.createVerticalStrut(18));
+        VBox courses = coursesCard(summary.courses());
+        VBox languages = languagesCard(summary.languages());
+        HBox bottom = Ui.hbox(16, courses, languages);
+        HBox.setHgrow(courses, Priority.ALWAYS);
+        languages.setMinWidth(280);
+        languages.setPrefWidth(300);
 
-        content.add(statsRow(summary));
-        content.add(Box.createVerticalStrut(18));
-
-        content.add(twoColumns(activityCard(summary), quickActionsCard(), 300, 0.64));
-        content.add(Box.createVerticalStrut(18));
-
-        int languageHeight = Math.max(252,
-                136 + 47 * Math.max(2, summary.languages().size()));
-        content.add(twoColumns(coursesCard(summary), languagesCard(summary),
-                languageHeight, 0.64));
-        content.add(Box.createVerticalStrut(6));
-
-        page.add(DashboardKit.scroll(content), BorderLayout.CENTER);
+        VBox page = Ui.page(null, null, null, header, hero, stats, top, bottom);
+        page.setSpacing(18);
         setPage(page);
     }
 
-    private JPanel statsRow(TeacherSummary summary) {
-        List<StatInfo> stats = summary.stats();
-        JPanel grid = new JPanel(new GridLayout(1, Math.max(1, stats.size()), 16, 0));
-        grid.setOpaque(false);
-        DashboardKit.fullWidth(grid, 104);
-
-        String[] icons = {"profile", "book", "diamond", "chart"};
-        String[] captions = {
-                "Comptes suivis",
-                "Cours publi\u00e9s",
-                "Langages enseign\u00e9s",
-                "Progression moyenne"
-        };
-        for (int i = 0; i < stats.size(); i++) {
-            grid.add(DashboardKit.statCard(icons[i % icons.length], stats.get(i),
-                    captions[i % captions.length]));
-        }
-        return grid;
+    private HBox identity(String name, String role) {
+        String initials = initials(name);
+        StackPane avatar = new StackPane(Ui.label(initials, "title-sm"));
+        avatar.setStyle("-fx-background-color: -moss; -fx-background-radius: 999;");
+        avatar.setMinSize(42, 42);
+        avatar.setPrefSize(42, 42);
+        avatar.setMaxSize(42, 42);
+        ((Label) avatar.getChildren().get(0)).setStyle("-fx-text-fill: -paper; -fx-font-weight: bold;");
+        VBox texts = Ui.vbox(1, Ui.label(name, "title-sm"), Ui.label(role, "muted"));
+        HBox box = Ui.hbox(10, avatar, texts);
+        box.getStyleClass().add("card-flat");
+        box.setPadding(new Insets(8, 12, 8, 8));
+        return box;
     }
 
-    private JPanel activityCard(TeacherSummary summary) {
-        JPanel card = Theme.card();
-        card.setLayout(new BorderLayout(0, 10));
-        card.setBorder(new EmptyBorder(17, 20, 15, 20));
+    private String initials(String name) {
+        if (name == null || name.isBlank()) {
+            return "?";
+        }
+        String[] parts = name.trim().split("\\s+");
+        String result = parts[0].substring(0, 1);
+        if (parts.length > 1) {
+            result += parts[parts.length - 1].substring(0, 1);
+        }
+        return result.toUpperCase();
+    }
 
-        JPanel body = new JPanel();
-        body.setOpaque(false);
-        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+    private VBox hero() {
+        Label eyebrow = Ui.label("ESPACE ENSEIGNANT", "on-dark-eyebrow");
+        Label title = Ui.label("Faites progresser\nvos étudiants", "hero-title");
+        title.setStyle("-fx-font-size: 32px; -fx-line-spacing: 2;");
+        Label sub = Ui.label("Créez vos cours, ajustez vos évaluations et suivez la "
+                + "progression de chaque étudiant depuis un seul espace.", "hero-sub");
+        sub.setWrapText(true);
+        sub.setMaxWidth(460);
 
-        List<ActivityInfo> activities = summary.activities();
+        Button manage = Ui.button("Gérer mes cours", "wheat-button");
+        manage.setGraphic(Icons.icon("edit", 15, "#3A2E27"));
+        manage.setOnAction(e -> requestNavigate("Gestion des cours"));
+
+        Button follow = Ui.button("Suivre les étudiants");
+        follow.setStyle("-fx-background-color: rgba(252,250,245,0.16); -fx-text-fill: -paper;");
+        follow.setGraphic(Icons.icon("arrow-right", 15, "#FCFAF5"));
+        follow.setOnAction(e -> requestNavigate("Suivi des apprenants"));
+
+        VBox left = Ui.vbox(12, eyebrow, title, sub, Ui.hbox(10, manage, follow));
+        left.setMaxWidth(560);
+
+        VBox code = Ui.vbox(5,
+                Ui.hbox(6, dot(), dot(), dot()),
+                Ui.label("// vos étudiants avancent", "code-line"),
+                Ui.label("cours.publier();", "code-accent"),
+                Ui.label("evaluation.ajuster();", "code-line"),
+                Ui.label("suivi.analyser();", "code-warm"));
+        code.getStyleClass().add("code-window");
+        code.setMinWidth(260);
+        code.setPrefWidth(300);
+        code.setMaxHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
+
+        HBox hero = Ui.hbox(26, left, Ui.grow(), code);
+        hero.getStyleClass().add("hero");
+        hero.setAlignment(Pos.CENTER_LEFT);
+        return new VBox(hero);
+    }
+
+    private javafx.scene.shape.Circle dot() {
+        return new javafx.scene.shape.Circle(4, javafx.scene.paint.Color.web("#D8B36A"));
+    }
+
+    private VBox activitiesCard(List<ActivityInfo> activities) {
+        VBox card = Ui.card(
+                Ui.hbox(10, Icons.icon("activity", 17, "#52683F"),
+                        Ui.label("Activité récente", "title-sm")),
+                Ui.divider());
         if (activities.isEmpty()) {
-            body.add(DashboardKit.empty("Aucune activit\u00e9 pour le moment."));
+            card.getChildren().add(Ui.empty("Aucune activité récente."));
         } else {
-            int shown = Math.min(2, activities.size());
-            for (int i = 0; i < shown; i++) {
-                if (i > 0) {
-                    body.add(separator());
-                }
-                body.add(activityRow(activities.get(i)));
+            for (ActivityInfo activity : activities) {
+                card.getChildren().add(Ui.activityRow(activity));
             }
         }
-
-        List<StudentOverview> students = summary.students();
-        if (!students.isEmpty()) {
-            body.add(Box.createVerticalStrut(4));
-            body.add(separator());
-            body.add(Box.createVerticalStrut(4));
-            body.add(subheading("Progression des apprenants",
-                    students.size() + " compte" + (students.size() > 1 ? "s" : "")));
-            int shown = Math.min(2, students.size());
-            for (int i = 0; i < shown; i++) {
-                body.add(studentRow(students.get(i)));
-            }
-        }
-        body.add(Box.createVerticalGlue());
-
-        card.add(DashboardKit.cardHeader("Activit\u00e9 r\u00e9cente",
-                "Derniers \u00e9v\u00e9nements sur vos cours", null), BorderLayout.NORTH);
-        card.add(body, BorderLayout.CENTER);
         return card;
     }
 
-    private JPanel subheading(String title, String note) {
-        JPanel row = new JPanel(new BorderLayout(8, 0));
-        row.setOpaque(false);
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
-
-        JLabel heading = new JLabel(title);
-        heading.setFont(Theme.fontBold(11));
-        heading.setForeground(Theme.TEXT);
-        row.add(heading, BorderLayout.WEST);
-        row.add(DashboardKit.note(note), BorderLayout.EAST);
-        return row;
-    }
-
-    private JPanel studentRow(StudentOverview student) {
-        Color tone = trackColor(student.track() == null ? "" : student.track().toLowerCase());
-
-        JPanel row = new JPanel(new BorderLayout(10, 0));
-        row.setOpaque(false);
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
-        row.setBorder(new EmptyBorder(2, 0, 2, 2));
-
-        JPanel text = new JPanel();
-        text.setOpaque(false);
-        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-        text.add(Box.createVerticalGlue());
-
-        JLabel name = new JLabel(student.name());
-        name.setFont(Theme.fontBold(11));
-        name.setForeground(Theme.TEXT);
-        name.setAlignmentX(LEFT_ALIGNMENT);
-
-        JLabel track = new JLabel(student.track() + " \u00b7 @" + student.username());
-        track.setFont(Theme.fontPlain(9));
-        track.setForeground(Theme.MUTED);
-        track.setAlignmentX(LEFT_ALIGNMENT);
-
-        text.add(name);
-        text.add(Box.createVerticalStrut(1));
-        text.add(track);
-        text.add(Box.createVerticalGlue());
-
-        JPanel barWrap = new JPanel(new BorderLayout());
-        barWrap.setOpaque(false);
-        barWrap.setBorder(new EmptyBorder(12, 8, 12, 8));
-        barWrap.add(Theme.progressBar(student.progress(), tone,
-                new Color(235, 237, 245)), BorderLayout.CENTER);
-
-        JLabel percent = new JLabel(student.progress() + "%");
-        percent.setFont(Theme.fontBold(10));
-        percent.setForeground(tone);
-
-        row.add(text, BorderLayout.WEST);
-        row.add(barWrap, BorderLayout.CENTER);
-        row.add(percent, BorderLayout.EAST);
-        return row;
-    }
-
-    private JPanel quickActionsCard() {
-        JPanel card = Theme.card();
-        card.setLayout(new BorderLayout(0, 12));
-        card.setBorder(new EmptyBorder(17, 20, 16, 20));
-
-        JPanel body = new JPanel();
-        body.setOpaque(false);
-        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-
-        body.add(DashboardKit.actionButton("\u2795", "Cr\u00e9er un cours",
-                Theme.PURPLE, () -> requestNavigate("Gestion des cours")));
-        body.add(Box.createVerticalStrut(8));
-        body.add(DashboardKit.actionButton("\u270E", "Ajuster les \u00e9valuations",
-                Theme.GREEN, () -> requestNavigate("\u00c9valuations")));
-        body.add(Box.createVerticalStrut(8));
-        body.add(DashboardKit.actionButton("\u25A6", "Voir les niveaux",
-                Theme.AMBER, () -> requestNavigate("Niveaux")));
-        body.add(Box.createVerticalStrut(8));
-        body.add(DashboardKit.actionButton("\u2192", "Suivre les apprenants",
-                Theme.PURPLE_BRIGHT, () -> requestNavigate("Suivi des apprenants")));
-        body.add(Box.createVerticalGlue());
-
-        JPanel tip = Theme.roundedPanel(12, new Color(249, 248, 255), Theme.BORDER);
-        tip.setLayout(new BorderLayout(10, 0));
-        tip.setBorder(new EmptyBorder(10, 12, 10, 12));
-        tip.setAlignmentX(LEFT_ALIGNMENT);
-        tip.setMaximumSize(new Dimension(Integer.MAX_VALUE, 58));
-        tip.add(DashboardKit.iconBadge("flame", Theme.PURPLE_BRIGHT,
-                new Color(238, 235, 255), 30), BorderLayout.WEST);
-
-        JPanel tipText = new JPanel();
-        tipText.setOpaque(false);
-        tipText.setLayout(new BoxLayout(tipText, BoxLayout.Y_AXIS));
-        JLabel tipTitle = new JLabel("Gardez le rythme");
-        tipTitle.setFont(Theme.fontBold(11));
-        tipTitle.setForeground(Theme.TEXT);
-        tipTitle.setAlignmentX(LEFT_ALIGNMENT);
-        JLabel tipNote = new JLabel("Relancez vos apprenants inactifs.");
-        tipNote.setFont(Theme.fontPlain(10));
-        tipNote.setForeground(Theme.MUTED);
-        tipNote.setAlignmentX(LEFT_ALIGNMENT);
-        tipText.add(tipTitle);
-        tipText.add(Box.createVerticalStrut(1));
-        tipText.add(tipNote);
-        tip.add(tipText, BorderLayout.CENTER);
-
-        card.add(DashboardKit.cardHeader("Actions rapides",
-                "Raccourcis de votre espace", null), BorderLayout.NORTH);
-        card.add(body, BorderLayout.CENTER);
-        card.add(tip, BorderLayout.SOUTH);
+    private VBox quickActions() {
+        VBox card = Ui.card(
+                Ui.label("Actions rapides", "title-sm"),
+                Ui.secondary("Créer un cours", "plus", () -> requestNavigate("Gestion des cours")),
+                Ui.secondary("Créer un exercice", "code", () -> requestNavigate("Exercices")),
+                Ui.secondary("Modifier une évaluation", "clipboard",
+                        () -> requestNavigate("Tests")),
+                Ui.secondary("Voir mes niveaux", "layers", () -> requestNavigate("Niveaux")),
+                Ui.secondary("Suivre les étudiants", "users",
+                        () -> requestNavigate("Suivi des apprenants")));
+        for (Node child : card.getChildren()) {
+            if (child instanceof Button button) {
+                button.setMaxWidth(Double.MAX_VALUE);
+            }
+        }
         return card;
     }
 
-    private JPanel coursesCard(TeacherSummary summary) {
-        List<CourseItem> courses = summary.courses();
-
-        JPanel card = Theme.card();
-        card.setLayout(new BorderLayout(0, 8));
-        card.setBorder(new EmptyBorder(17, 20, 14, 20));
-
-        JPanel body = new JPanel();
-        body.setOpaque(false);
-        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
-
+    private VBox coursesCard(List<CourseItem> courses) {
+        VBox card = Ui.card(
+                Ui.hbox(10, Icons.icon("book", 17, "#52683F"),
+                        Ui.label("Mes cours", "title-sm"), Ui.grow(),
+                        Ui.textButton("Tout gérer", () -> requestNavigate("Gestion des cours"))),
+                Ui.divider());
         if (courses.isEmpty()) {
-            body.add(DashboardKit.empty(
-                    "Aucun cours pour vos langages. Cr\u00e9ez votre premier cours."));
+            card.getChildren().add(Ui.empty("Vous n'avez pas encore créé de cours."));
         } else {
-            int shown = Math.min(3, courses.size());
-            for (int i = 0; i < shown; i++) {
-                if (i > 0) {
-                    body.add(separator());
-                }
-                body.add(courseRow(courses.get(i)));
+            for (CourseItem course : courses.stream().limit(4).toList()) {
+                Label title = Ui.label(course.title(), "body");
+                title.setStyle("-fx-font-weight: bold;");
+                Label desc = Ui.label(course.description(), "muted");
+                desc.setWrapText(true);
+                HBox row = Ui.hbox(10,
+                        Ui.badge(ProgrammingLanguages.label(course.track()), "badge-moss"),
+                        Ui.vbox(1, title, desc));
+                row.setPadding(new Insets(5, 0, 5, 0));
+                card.getChildren().add(row);
             }
         }
-        body.add(Box.createVerticalGlue());
-
-        card.add(DashboardKit.cardHeader("Mes cours",
-                courses.size() + " cours dans vos langages",
-                link("Tout g\u00e9rer \u2192", () -> requestNavigate("Gestion des cours"))),
-                BorderLayout.NORTH);
-        card.add(body, BorderLayout.CENTER);
         return card;
     }
 
-    private JPanel courseRow(CourseItem course) {
-        JPanel row = new JPanel(new BorderLayout(12, 0));
-        row.setOpaque(false);
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 52));
-        row.setBorder(new EmptyBorder(4, 0, 4, 2));
-
-        row.add(DashboardKit.iconBadge("book", trackColor(course.track()),
-                Theme.PURPLE_SOFT, 32), BorderLayout.WEST);
-
-        JPanel text = new JPanel();
-        text.setOpaque(false);
-        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-        text.add(Box.createVerticalGlue());
-
-        JLabel title = new JLabel(course.title());
-        title.setFont(Theme.fontBold(12));
-        title.setForeground(Theme.TEXT);
-        title.setAlignmentX(LEFT_ALIGNMENT);
-
-        JLabel description = new JLabel(shorten(course.description(), 74));
-        description.setFont(Theme.fontPlain(10));
-        description.setForeground(Theme.MUTED);
-        description.setAlignmentX(LEFT_ALIGNMENT);
-
-        text.add(title);
-        text.add(Box.createVerticalStrut(2));
-        text.add(description);
-        text.add(Box.createVerticalGlue());
-
-        row.add(text, BorderLayout.CENTER);
-        row.add(Theme.badge(ProgrammingLanguages.label(course.track()),
-                Theme.PURPLE, Theme.PURPLE_SOFT), BorderLayout.EAST);
-        return row;
+    private VBox languagesCard(List<LanguageInfo> languages) {
+        VBox card = Ui.card(
+                Ui.hbox(10, Icons.icon("layers", 17, "#52683F"),
+                        Ui.label("Mes langages", "title-sm")),
+                Ui.divider());
+        for (LanguageInfo language : languages) {
+            card.getChildren().add(Ui.hbox(10,
+                    Ui.toneDot(Tone.GREEN),
+                    Ui.label(language.label(), "body"),
+                    Ui.grow(),
+                    Ui.badge("Assigné", "badge-prairie")));
+        }
+        return card;
     }
 
-    private JPanel languagesCard(TeacherSummary summary) {
-        List<LanguageInfo> languages = summary.languages();
+    /* ============================================================= COURSES */
+    public void showCourses(List<CourseItem> courses, List<LanguageInfo> languages) {
+        TableView<CourseItem> table = courseTable(languages);
+        table.getItems().setAll(courses);
 
-        JPanel card = Theme.card();
-        card.setLayout(new BorderLayout(0, 8));
-        card.setBorder(new EmptyBorder(17, 20, 14, 20));
+        Button add = Ui.primary("Nouveau cours", "plus", () -> courseDialog(null, languages));
+        VBox page = Ui.page("Gestion des cours",
+                "Créez, modifiez et supprimez les cours de vos langages.",
+                add, table);
+        page.setSpacing(16);
+        setPage(page);
+    }
 
-        JPanel body = new JPanel();
-        body.setOpaque(false);
-        body.setLayout(new BoxLayout(body, BoxLayout.Y_AXIS));
+    private TableView<CourseItem> courseTable(List<LanguageInfo> languages) {
+        TableView<CourseItem> table = new TableView<>();
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        table.setFixedCellSize(52);
+        table.setPrefHeight(460);
+        table.setPlaceholder(Ui.empty("Aucun cours pour le moment."));
 
-        if (languages.isEmpty()) {
-            body.add(DashboardKit.empty("Aucun langage attribu\u00e9."));
-        } else {
-            for (int i = 0; i < languages.size(); i++) {
-                if (i > 0) {
-                    body.add(separator());
-                }
-                int courseCount = 0;
-                for (CourseItem course : summary.courses()) {
-                    if (course.track().equals(languages.get(i).code())) {
-                        courseCount++;
+        TableColumn<CourseItem, String> track = new TableColumn<>("LANGAGE");
+        track.setCellValueFactory(data -> new ReadOnlyStringWrapper(
+                ProgrammingLanguages.label(data.getValue().track())));
+        track.setPrefWidth(110);
+        track.setMinWidth(100);
+
+        TableColumn<CourseItem, String> level = new TableColumn<>("NIVEAU");
+        level.setCellValueFactory(data -> new ReadOnlyStringWrapper(
+                String.valueOf(data.getValue().level())));
+        level.setPrefWidth(80);
+        level.setMinWidth(70);
+
+        TableColumn<CourseItem, String> title = new TableColumn<>("TITRE");
+        title.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().title()));
+        title.setPrefWidth(220);
+
+        TableColumn<CourseItem, String> description = new TableColumn<>("DESCRIPTION");
+        description.setCellValueFactory(data -> new ReadOnlyStringWrapper(
+                data.getValue().description()));
+        description.setPrefWidth(320);
+
+        TableColumn<CourseItem, Void> actions = new TableColumn<>("ACTIONS");
+        actions.setPrefWidth(110);
+        actions.setMinWidth(110);
+        actions.setCellFactory(column -> new TableCell<>() {
+            private final Button edit = Ui.iconButton("edit", "Modifier",
+                    () -> courseDialog(item(), languages));
+            private final Button delete = Ui.iconButton("trash", "Supprimer", this::confirmDelete);
+            private final HBox box = Ui.hbox(4, edit, delete);
+
+            private CourseItem item() {
+                return getTableView().getItems().get(getIndex());
+            }
+
+            private void confirmDelete() {
+                CourseItem course = item();
+                if (course != null && Alerts.confirm(TeacherView.this, "Supprimer le cours",
+                        "Supprimer « " + course.title() + " » ? Cette action est définitive.")) {
+                    if (listener != null) {
+                        listener.onDeleteCourse(course.id());
                     }
                 }
-                body.add(languageRow(languages.get(i), courseCount));
             }
-        }
-        body.add(Box.createVerticalGlue());
 
-        card.add(DashboardKit.cardHeader("Vos langages",
-                "Attribu\u00e9s par l'administration", null), BorderLayout.NORTH);
-        card.add(body, BorderLayout.CENTER);
-
-        JPanel footer = Theme.roundedPanel(12, new Color(249, 249, 253), Theme.BORDER);
-        footer.setLayout(new BorderLayout(10, 0));
-        footer.setBorder(new EmptyBorder(8, 12, 8, 12));
-        footer.setAlignmentX(LEFT_ALIGNMENT);
-        footer.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
-        footer.add(DashboardKit.iconBadge("lock", Theme.PURPLE,
-                Theme.PURPLE_SOFT, 24), BorderLayout.WEST);
-
-        JPanel footerText = new JPanel();
-        footerText.setOpaque(false);
-        footerText.setLayout(new BoxLayout(footerText, BoxLayout.Y_AXIS));
-        JLabel footerTitle = new JLabel("Un langage manquant ?");
-        footerTitle.setFont(Theme.fontBold(10));
-        footerTitle.setForeground(Theme.TEXT);
-        footerTitle.setAlignmentX(LEFT_ALIGNMENT);
-        JLabel footerNote = new JLabel("Contactez l'administration.");
-        footerNote.setFont(Theme.fontPlain(9));
-        footerNote.setForeground(Theme.MUTED);
-        footerNote.setAlignmentX(LEFT_ALIGNMENT);
-        footerText.add(footerTitle);
-        footerText.add(Box.createVerticalStrut(1));
-        footerText.add(footerNote);
-        footer.add(footerText, BorderLayout.CENTER);
-        card.add(footer, BorderLayout.SOUTH);
-        return card;
-    }
-
-    private JPanel languageRow(LanguageInfo language, int courseCount) {
-        JPanel row = new JPanel(new BorderLayout(10, 0));
-        row.setOpaque(false);
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 46));
-        row.setBorder(new EmptyBorder(5, 0, 5, 2));
-
-        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        left.setOpaque(false);
-        Color tone = trackColor(language.code());
-
-        JComponent dot = new JComponent() {
             @Override
-            protected void paintComponent(Graphics g) {
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
-                        RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(tone);
-                g2.fillOval(0, 4, 9, 9);
-                g2.dispose();
-            }
-        };
-        dot.setOpaque(false);
-        dot.setPreferredSize(new Dimension(11, 18));
-        dot.setMinimumSize(new Dimension(11, 18));
-        dot.setMaximumSize(new Dimension(11, 18));
-
-        JLabel label = new JLabel(language.label());
-        label.setFont(Theme.fontBold(12));
-        label.setForeground(Theme.TEXT);
-
-        left.add(dot);
-        left.add(label);
-        row.add(left, BorderLayout.WEST);
-        row.add(DashboardKit.note(courseCount + " cours"), BorderLayout.CENTER);
-        row.add(Theme.badge("Actif", Theme.GREEN, Theme.GREEN_SOFT),
-                BorderLayout.EAST);
-        return row;
-    }
-
-    private JPanel twoColumns(JComponent left, JComponent right, int height,
-                              double leftWeight) {
-        JPanel row = new JPanel(new GridBagLayout());
-        row.setOpaque(false);
-        DashboardKit.fullWidth(row, height);
-
-        GridBagConstraints constraints = new GridBagConstraints();
-        constraints.fill = GridBagConstraints.BOTH;
-        constraints.weighty = 1;
-        constraints.gridy = 0;
-
-        constraints.gridx = 0;
-        constraints.weightx = leftWeight;
-        constraints.insets = new Insets(0, 0, 0, 9);
-        row.add(left, constraints);
-
-        constraints.gridx = 1;
-        constraints.weightx = 1 - leftWeight;
-        constraints.insets = new Insets(0, 9, 0, 0);
-        row.add(right, constraints);
-        return row;
-    }
-
-    private JLabel link(String text, Runnable action) {
-        JLabel label = new JLabel(text);
-        label.setFont(Theme.fontBold(11));
-        label.setForeground(Theme.PURPLE_LINK);
-        label.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        label.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override
-            public void mouseClicked(java.awt.event.MouseEvent e) {
-                action.run();
+            protected void updateItem(Void value, boolean empty) {
+                super.updateItem(value, empty);
+                setGraphic(empty ? null : box);
             }
         });
-        return label;
+
+        table.getColumns().addAll(track, level, title, description, actions);
+        return table;
     }
 
-    private JComponent separator() {
-        JComponent line = new JComponent() {
-            @Override
-            protected void paintComponent(Graphics g) {
-                g.setColor(new Color(236, 238, 246));
-                g.fillRect(0, 0, getWidth(), 1);
+    private void courseDialog(CourseItem existing, List<LanguageInfo> languages) {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle(existing == null ? "Nouveau cours" : "Modifier le cours");
+        dialog.setHeaderText(existing == null ? "Créer un cours" : "Modifier « "
+                + existing.title() + " »");
+        styleDialog(dialog);
+
+        ComboBox<LanguageInfo> track = languageCombo(languages);
+        if (existing != null) {
+            select(track, existing.track());
+        } else if (!track.getItems().isEmpty()) {
+            track.setValue(track.getItems().get(0));
+        }
+
+        ComboBox<Integer> level = new ComboBox<>();
+        level.getItems().setAll(1, 2, 3);
+        level.setValue(existing == null ? 1 : existing.level());
+        level.setMaxWidth(Double.MAX_VALUE);
+        level.getStyleClass().add("field");
+
+        TextField title = new TextField(existing == null ? "" : existing.title());
+        title.setPromptText("Titre du cours");
+        title.getStyleClass().add("field");
+
+        TextArea description = new TextArea(existing == null ? "" : existing.description());
+        description.setPromptText("Description du cours");
+        description.setPrefRowCount(5);
+        description.setWrapText(true);
+
+        VBox form = Ui.vbox(14,
+                Ui.formField("LANGAGE", track),
+                Ui.formField("NIVEAU", level),
+                Ui.formField("TITRE", title),
+                Ui.formField("DESCRIPTION", description));
+        form.setPadding(new Insets(12, 4, 4, 4));
+        form.setPrefWidth(460);
+
+        dialog.getDialogPane().setContent(form);
+        ButtonType save = new ButtonType("Enregistrer", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
+
+        dialog.showAndWait().ifPresent(result -> {
+            if (result == save && listener != null) {
+                LanguageInfo language = track.getValue();
+                listener.onSaveCourse(existing == null ? null : existing.id(),
+                        language == null ? "" : language.code(), level.getValue(),
+                        title.getText(), description.getText());
             }
-        };
-        line.setOpaque(false);
-        line.setAlignmentX(LEFT_ALIGNMENT);
-        line.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
-        line.setPreferredSize(new Dimension(10, 1));
-        return line;
+        });
     }
 
-    private static String shorten(String text, int max) {
-        if (text == null) {
-            return "";
-        }
-        String clean = text.replaceAll("\\s+", " ").trim();
-        return clean.length() <= max ? clean : clean.substring(0, max - 1) + "\u2026";
-    }
-
-    private static Color trackColor(String code) {
-        return switch (code) {
-            case "python" -> Theme.GREEN;
-            case "javascript" -> Theme.AMBER;
-            case "cpp" -> Theme.PURPLE_BRIGHT;
-            default -> Theme.PURPLE;
-        };
-    }
-
-    /* ============================================================== COURSES */
-    public void showCourses(List<CourseItem> courses, List<LanguageInfo> languages) {
-        JPanel p = Theme.page("Gestion des cours",
-                "Cr\u00e9ez, modifiez et supprimez les cours de vos langages.");
-
-        JPanel wrap = new JPanel(new BorderLayout(0, 16));
-        wrap.setOpaque(false);
-
-        JButton add = Theme.button("Ajouter un cours", "\u2795");
-        add.addActionListener(e -> openCourseDialog(null, languages));
-
-        JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
-        toolbar.setOpaque(false);
-        toolbar.add(add);
-
-        JPanel list = new JPanel();
-        list.setOpaque(false);
-        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
-
-        if (courses.isEmpty()) {
-            JPanel empty = Theme.card();
-            empty.setLayout(new BorderLayout());
-            empty.add(muted("Aucun cours pour vos langages. Utilisez \u00ab Ajouter un cours \u00bb."),
-                    BorderLayout.CENTER);
-            empty.setAlignmentX(LEFT_ALIGNMENT);
-            empty.setMaximumSize(new Dimension(Integer.MAX_VALUE, 70));
-            list.add(empty);
-        } else {
-            for (int i = 0; i < courses.size(); i++) {
-                if (i > 0) {
-                    list.add(Box.createVerticalStrut(12));
-                }
-                list.add(courseCard(courses.get(i), languages));
-            }
-        }
-        list.add(Box.createVerticalGlue());
-
-        wrap.add(toolbar, BorderLayout.NORTH);
-        wrap.add(scroll(list), BorderLayout.CENTER);
-        p.add(wrap, BorderLayout.CENTER);
-        setPage(p);
-    }
-
-    private JPanel courseCard(CourseItem course, List<LanguageInfo> languages) {
-        JPanel card = Theme.card();
-        card.setLayout(new BorderLayout(16, 0));
-        card.setBorder(new EmptyBorder(16, 18, 16, 18));
-        card.setAlignmentX(LEFT_ALIGNMENT);
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 100));
-
-        JPanel text = new JPanel();
-        text.setOpaque(false);
-        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-
-        JPanel titleRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        titleRow.setOpaque(false);
-        titleRow.setAlignmentX(LEFT_ALIGNMENT);
-
-        JLabel title = new JLabel(course.title());
-        title.setFont(Theme.fontBold(15));
-        title.setForeground(Theme.TEXT);
-        titleRow.add(title);
-        titleRow.add(Theme.badge(ProgrammingLanguages.label(course.track()),
-                Theme.PURPLE, Theme.PURPLE_SOFT));
-
-        JLabel description = new JLabel("<html><div style='width:480px'>"
-                + course.description() + "</div></html>");
-        description.setFont(Theme.fontPlain(12));
-        description.setForeground(Theme.MUTED);
-        description.setAlignmentX(LEFT_ALIGNMENT);
-
-        text.add(titleRow);
-        text.add(Box.createVerticalStrut(6));
-        text.add(description);
-
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        actions.setOpaque(false);
-
-        JButton edit = Theme.secondaryButton("Modifier", "\u270e");
-        edit.addActionListener(e -> openCourseDialog(course, languages));
-        JButton delete = Theme.dangerButton("Supprimer", "\u274c");
-        delete.addActionListener(e -> confirmDeleteCourse(course));
-
-        actions.add(edit);
-        actions.add(delete);
-
-        card.add(text, BorderLayout.CENTER);
-        card.add(actions, BorderLayout.EAST);
-        return card;
-    }
-
-    private void openCourseDialog(CourseItem course, List<LanguageInfo> languages) {
-        JTextField title = Theme.textField();
-        JTextArea description = new JTextArea(4, 32);
-        description.setLineWrap(true);
-        description.setWrapStyleWord(true);
-        description.setFont(Theme.fontPlain(13));
-        description.setForeground(Theme.TEXT);
-        description.setBackground(Color.WHITE);
-        description.setBorder(new EmptyBorder(8, 10, 8, 10));
-
-        String[] labels = languages.stream().map(LanguageInfo::label).toArray(String[]::new);
-        JComboBox<String> track = Theme.comboBox(labels);
-
-        if (course != null) {
-            title.setText(course.title());
-            description.setText(course.description());
-            for (int i = 0; i < languages.size(); i++) {
-                if (languages.get(i).code().equals(course.track())) {
-                    track.setSelectedIndex(i);
-                    break;
-                }
-            }
-        }
-
-        JPanel form = new JPanel();
-        form.setOpaque(false);
-        form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
-        form.setBorder(new EmptyBorder(6, 6, 6, 6));
-        form.add(fieldLabel("Langage"));
-        form.add(track);
-        form.add(Box.createVerticalStrut(10));
-        form.add(fieldLabel("Titre du cours"));
-        form.add(title);
-        form.add(Box.createVerticalStrut(10));
-        form.add(fieldLabel("Description"));
-        JScrollPane scroll = new JScrollPane(description);
-        scroll.setAlignmentX(LEFT_ALIGNMENT);
-        scroll.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
-        scroll.setPreferredSize(new Dimension(360, 100));
-        scroll.setMaximumSize(new Dimension(Integer.MAX_VALUE, 100));
-        form.add(scroll);
-
-        String dialogTitle = course == null ? "Ajouter un cours" : "Modifier le cours";
-        int choice = JOptionPane.showConfirmDialog(this, form, dialogTitle,
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (choice != JOptionPane.OK_OPTION) {
-            return;
-        }
-        if (title.getText().trim().isEmpty() || description.getText().trim().isEmpty()) {
-            showInfo("Le titre et la description sont obligatoires.");
-            return;
-        }
-        String code = languages.get(Math.max(0, track.getSelectedIndex())).code();
-        if (listener != null) {
-            listener.onSaveCourse(course == null ? null : course.id(), code,
-                    title.getText().trim(), description.getText().trim());
-        }
-    }
-
-    private void confirmDeleteCourse(CourseItem course) {
-        int choice = JOptionPane.showConfirmDialog(this,
-                "Supprimer le cours \u00ab " + course.title() + " \u00bb ?",
-                "Supprimer un cours", JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE);
-        if (choice == JOptionPane.YES_OPTION && listener != null) {
-            listener.onDeleteCourse(course.id());
-        }
-    }
-
-    /* =============================================================== LEVELS */
+    /* ============================================================== LEVELS */
     public void showLevels(List<LevelInfo> levels, List<LanguageInfo> languages) {
-        JPanel p = Theme.page("Niveaux",
-                "Les niveaux disponibles pour chaque langage que vous enseignez.");
-
-        JPanel list = new JPanel();
-        list.setOpaque(false);
-        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
-
-        if (levels.isEmpty()) {
-            JPanel empty = Theme.card();
-            empty.setLayout(new BorderLayout());
-            empty.add(muted("Aucun niveau : aucun langage ne vous est attribu\u00e9."),
-                    BorderLayout.CENTER);
-            empty.setAlignmentX(LEFT_ALIGNMENT);
-            empty.setMaximumSize(new Dimension(Integer.MAX_VALUE, 70));
-            list.add(empty);
+        FlowPane grid = new FlowPane(14, 14);
+        grid.setPrefWrapLength(900);
+        for (LevelInfo level : levels) {
+            VBox card = Ui.vbox(9,
+                    Ui.hbox(8, Ui.badge(level.level(), "badge-moss"), Ui.grow(),
+                            Ui.badge(level.status(), level.unlocked()
+                                    ? "badge-prairie" : "badge-muted")),
+                    Ui.label(level.name(), "title-md"),
+                    Ui.label(level.description(), "muted"),
+                    Ui.grow(),
+                    Ui.progress(level.unlocked() ? 100 : 0));
+            card.getStyleClass().add("card");
+            card.setPrefWidth(290);
+            card.setMinHeight(165);
+            grid.getChildren().add(card);
         }
 
-        for (int i = 0; i < levels.size(); i++) {
-            if (i > 0) {
-                list.add(Box.createVerticalStrut(10));
-            }
-            LevelInfo level = levels.get(i);
-            JPanel card = Theme.card();
-            card.setLayout(new BorderLayout(16, 0));
-            card.setBorder(new EmptyBorder(14, 18, 14, 18));
-            card.setAlignmentX(LEFT_ALIGNMENT);
-            card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 82));
-
-            JPanel text = new JPanel();
-            text.setOpaque(false);
-            text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-
-            JLabel name = new JLabel(level.level() + " \u2014 " + level.name());
-            name.setFont(Theme.fontBold(14));
-            name.setForeground(Theme.TEXT);
-            name.setAlignmentX(LEFT_ALIGNMENT);
-
-            JLabel description = new JLabel(level.description());
-            description.setFont(Theme.fontPlain(12));
-            description.setForeground(Theme.MUTED);
-            description.setAlignmentX(LEFT_ALIGNMENT);
-
-            text.add(name);
-            text.add(Box.createVerticalStrut(4));
-            text.add(description);
-
-            card.add(text, BorderLayout.CENTER);
-            card.add(Theme.badge(level.status(),
-                    level.unlocked() ? Theme.GREEN : Theme.AMBER,
-                    level.unlocked() ? Theme.GREEN_SOFT : Theme.AMBER_SOFT),
-                    BorderLayout.EAST);
-            list.add(card);
-        }
-        list.add(Box.createVerticalGlue());
-
-        p.add(scroll(list), BorderLayout.CENTER);
-        setPage(p);
+        setPage(Ui.page("Niveaux",
+                "Les niveaux disponibles pour les langages que vous enseignez.",
+                null, grid));
     }
 
-    /* ========================================================== EVALUATIONS */
-    public void showEvaluations(List<TeacherQuestion> questions) {
-        JPanel p = Theme.page("\u00c9valuations",
-                "V\u00e9rifiez les questions de test et ajustez la bonne r\u00e9ponse.");
-
-        JPanel list = new JPanel();
-        list.setOpaque(false);
-        list.setLayout(new BoxLayout(list, BoxLayout.Y_AXIS));
-
+    /* ========================================================= EVALUATIONS */
+    public void showEvaluations(List<TeacherQuestion> questions, List<LanguageInfo> languages) {
+        VBox list = Ui.vbox(12);
         if (questions.isEmpty()) {
-            JPanel empty = Theme.card();
-            empty.setLayout(new BorderLayout());
-            empty.add(muted("Aucune \u00e9valuation disponible pour vos langages."),
-                    BorderLayout.CENTER);
-            empty.setAlignmentX(LEFT_ALIGNMENT);
-            empty.setMaximumSize(new Dimension(Integer.MAX_VALUE, 70));
-            list.add(empty);
+            list.getChildren().add(Ui.card(Ui.empty("Aucun test pour le moment. "
+                    + "Créez votre première question.")));
         }
+        for (TeacherQuestion item : questions) {
+            TestQuestion question = item.question();
+            Label prompt = Ui.label(question.prompt(), "title-md");
+            prompt.setWrapText(true);
+            Label hint = Ui.label(question.hint(), "muted");
+            hint.setWrapText(true);
 
-        for (int i = 0; i < questions.size(); i++) {
-            if (i > 0) {
-                list.add(Box.createVerticalStrut(12));
+            VBox options = Ui.vbox(6);
+            for (int i = 0; i < question.options().size(); i++) {
+                boolean correct = i == question.correctIndex();
+                Label option = Ui.label((char) ('A' + i) + ". " + question.options().get(i),
+                        correct ? "body" : "muted");
+                option.setWrapText(true);
+                if (correct) {
+                    option.setStyle("-fx-font-weight: bold; -fx-text-fill: -moss-dark;");
+                }
+                options.getChildren().add(option);
             }
-            list.add(evaluationCard(questions.get(i)));
-        }
-        list.add(Box.createVerticalGlue());
 
-        p.add(scroll(list), BorderLayout.CENTER);
-        setPage(p);
-    }
+            Button edit = Ui.iconButton("edit", "Modifier la question",
+                    () -> questionDialog(item, languages));
+            Button delete = Ui.iconButton("trash", "Supprimer la question",
+                    () -> confirmDeleteQuestion(item));
+            HBox actions = Ui.hbox(4, edit, delete);
 
-    private JPanel evaluationCard(TeacherQuestion entry) {
-        JPanel card = Theme.card();
-        card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-        card.setBorder(new EmptyBorder(16, 18, 16, 18));
-        card.setAlignmentX(LEFT_ALIGNMENT);
-
-        JPanel head = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        head.setOpaque(false);
-        head.setAlignmentX(LEFT_ALIGNMENT);
-        head.add(Theme.badge(entry.trackLabel(), Theme.PURPLE, Theme.PURPLE_SOFT));
-
-        JLabel prompt = new JLabel(entry.question().prompt());
-        prompt.setFont(Theme.fontBold(15));
-        prompt.setForeground(Theme.TEXT);
-        prompt.setAlignmentX(LEFT_ALIGNMENT);
-
-        JLabel hint = new JLabel(entry.question().hint());
-        hint.setFont(Theme.fontPlain(12));
-        hint.setForeground(Theme.MUTED);
-        hint.setAlignmentX(LEFT_ALIGNMENT);
-
-        card.add(head);
-        card.add(Box.createVerticalStrut(8));
-        card.add(prompt);
-        card.add(Box.createVerticalStrut(4));
-        card.add(hint);
-        card.add(Box.createVerticalStrut(10));
-
-        List<String> options = entry.question().options();
-        for (int i = 0; i < options.size(); i++) {
-            boolean correct = i == entry.question().correctIndex();
-            JLabel option = new JLabel((correct ? "\u2714  " : "\u2022  ") + options.get(i));
-            option.setFont(correct ? Theme.fontBold(13) : Theme.fontPlain(13));
-            option.setForeground(correct ? Theme.GREEN : Theme.TEXT_DIM);
-            option.setAlignmentX(LEFT_ALIGNMENT);
-            option.setBorder(new EmptyBorder(2, 4, 2, 4));
-            card.add(option);
+            VBox card = Ui.card(
+                    Ui.hbox(8, Ui.badge(item.trackLabel(), "badge-moss"),
+                            Ui.badge("Question " + (item.index() + 1) + " / " + item.total(),
+                                    "badge-wheat"),
+                            Ui.grow(), actions),
+                    prompt, hint, Ui.divider(), options);
+            list.getChildren().add(card);
         }
 
-        JButton edit = Theme.secondaryButton("Modifier la bonne r\u00e9ponse", "\u270e");
-        edit.setAlignmentX(LEFT_ALIGNMENT);
-        edit.setMaximumSize(new Dimension(260, 36));
-        edit.addActionListener(e -> openQuestionDialog(entry));
-        card.add(Box.createVerticalStrut(12));
-        card.add(edit);
-        return card;
+        Button add = Ui.primary("Nouvelle question", "plus",
+                () -> questionDialog(null, languages));
+        setPage(Ui.page("Évaluations",
+                "Créez, modifiez et supprimez les questions des tests.",
+                add, list));
     }
 
-    private void openQuestionDialog(TeacherQuestion entry) {
-        List<String> options = entry.question().options();
-        JComboBox<String> combo = Theme.comboBox(options.toArray(String[]::new));
-        combo.setSelectedIndex(entry.question().correctIndex());
+    private void questionDialog(TeacherQuestion existing, List<LanguageInfo> languages) {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle(existing == null ? "Nouvelle question" : "Modifier la question");
+        dialog.setHeaderText(existing == null ? "Créer une question de test"
+                : "Modifier la question " + (existing.index() + 1)
+                        + " du test " + existing.trackLabel());
+        styleDialog(dialog);
 
-        JPanel form = new JPanel();
-        form.setOpaque(false);
-        form.setLayout(new BoxLayout(form, BoxLayout.Y_AXIS));
-        form.setBorder(new EmptyBorder(6, 6, 6, 6));
-        form.add(fieldLabel(entry.question().prompt()));
-        form.add(combo);
+        ComboBox<LanguageInfo> track = languageCombo(languages);
+        if (existing != null) {
+            select(track, existing.track());
+            track.setDisable(true);
+        } else if (!track.getItems().isEmpty()) {
+            track.setValue(track.getItems().get(0));
+        }
 
-        int choice = JOptionPane.showConfirmDialog(this, form,
-                "\u00c9valuation \u2014 " + entry.trackLabel(),
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (choice == JOptionPane.OK_OPTION && listener != null) {
-            listener.onSaveQuestion(entry.track(), Math.max(0, combo.getSelectedIndex()));
+        TextArea prompt = new TextArea(existing == null ? "" : existing.question().prompt());
+        prompt.setPromptText("Énoncé de la question");
+        prompt.setPrefRowCount(3);
+        prompt.setWrapText(true);
+
+        TextField hint = new TextField(existing == null ? "" : existing.question().hint());
+        hint.setPromptText("Indice affiché à l'étudiant");
+        hint.getStyleClass().add("field");
+
+        List<TextField> optionFields = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            String value = existing != null && i < existing.question().options().size()
+                    ? existing.question().options().get(i) : "";
+            TextField option = new TextField(value);
+            option.setPromptText("Option " + (i + 1));
+            option.getStyleClass().add("field");
+            optionFields.add(option);
+        }
+
+        ComboBox<Integer> correct = new ComboBox<>();
+        correct.getItems().setAll(1, 2, 3, 4);
+        correct.setValue(existing == null ? 1 : existing.question().correctIndex() + 1);
+        correct.setMaxWidth(Double.MAX_VALUE);
+        correct.getStyleClass().add("field");
+
+        ComboBox<Integer> questionLevel = new ComboBox<>();
+        questionLevel.getItems().setAll(1, 2, 3);
+        questionLevel.setValue(existing == null ? 1 : existing.question().level());
+        questionLevel.setMaxWidth(Double.MAX_VALUE);
+        questionLevel.getStyleClass().add("field");
+
+        VBox form = Ui.vbox(12,
+                Ui.formField("LANGAGE", track),
+                Ui.formField("NIVEAU", questionLevel),
+                Ui.formField("ÉNONCÉ", prompt),
+                Ui.formField("INDICE", hint),
+                Ui.formField("OPTION 1", optionFields.get(0)),
+                Ui.formField("OPTION 2", optionFields.get(1)),
+                Ui.formField("OPTION 3", optionFields.get(2)),
+                Ui.formField("OPTION 4", optionFields.get(3)),
+                Ui.formField("BONNE RÉPONSE (1 À 4)", correct),
+                Ui.formField("NIVEAU DU TEST", questionLevel));
+        form.setPadding(new Insets(12, 4, 4, 4));
+        form.setPrefWidth(520);
+
+        dialog.getDialogPane().setContent(form);
+        ButtonType save = new ButtonType("Enregistrer", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
+
+        Node saveButton = dialog.getDialogPane().lookupButton(save);
+        saveButton.addEventFilter(ActionEvent.ACTION, event -> {
+            if (prompt.getText() == null || prompt.getText().isBlank()) {
+                event.consume();
+                Alerts.info(dialog.getDialogPane(), "L'énoncé de la question est obligatoire.");
+                return;
+            }
+            for (TextField option : optionFields) {
+                if (option.getText() == null || option.getText().isBlank()) {
+                    event.consume();
+                    Alerts.info(dialog.getDialogPane(), "Remplissez les quatre options.");
+                    return;
+                }
+            }
+        });
+
+        dialog.showAndWait().ifPresent(result -> {
+            if (result != save || listener == null) {
+                return;
+            }
+            LanguageInfo language = track.getValue();
+            if (language == null) {
+                showInfo("Choisissez un langage.");
+                return;
+            }
+            listener.onSaveQuestion(language.code(),
+                    existing == null ? -1 : existing.index(),
+                    questionLevel.getValue(), prompt.getText(), hint.getText(),
+                    optionFields.stream().map(TextField::getText).toList(),
+                    correct.getValue() - 1);
+        });
+    }
+
+    private void confirmDeleteQuestion(TeacherQuestion item) {
+        if (Alerts.confirm(this, "Supprimer la question",
+                "Supprimer la question " + (item.index() + 1) + " du test "
+                        + item.trackLabel() + " ?")) {
+            if (listener != null) {
+                listener.onDeleteQuestion(item.track(), item.index());
+            }
         }
     }
 
-    /* ============================================================= STUDENTS */
+    /* =========================================================== EXERCISES */
+    public void showExercises(List<ExerciseItem> exercises, List<LanguageInfo> languages) {
+        TableView<ExerciseItem> table = exerciseTable(languages);
+        table.getItems().setAll(exercises);
+
+        Button add = Ui.primary("Nouvel exercice", "plus",
+                () -> exerciseDialog(null, languages));
+        VBox page = Ui.page("Exercices",
+                "Créez, modifiez et supprimez les exercices de vos langages.",
+                add, table);
+        page.setSpacing(16);
+        setPage(page);
+    }
+
+    private TableView<ExerciseItem> exerciseTable(List<LanguageInfo> languages) {
+        TableView<ExerciseItem> table = new TableView<>();
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        table.setFixedCellSize(52);
+        table.setPrefHeight(460);
+        table.setPlaceholder(Ui.empty("Aucun exercice pour le moment."));
+
+        TableColumn<ExerciseItem, String> track = new TableColumn<>("LANGAGE");
+        track.setCellValueFactory(data -> new ReadOnlyStringWrapper(
+                ProgrammingLanguages.label(data.getValue().track())));
+        track.setPrefWidth(110);
+        track.setMinWidth(100);
+
+        TableColumn<ExerciseItem, String> title = new TableColumn<>("TITRE");
+        title.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().title()));
+        title.setPrefWidth(190);
+
+        TableColumn<ExerciseItem, String> level = new TableColumn<>("NIVEAU");
+        level.setCellValueFactory(data -> new ReadOnlyStringWrapper(
+                String.valueOf(data.getValue().level())));
+        level.setPrefWidth(80);
+        level.setMinWidth(70);
+
+        TableColumn<ExerciseItem, String> difficulty = new TableColumn<>("DIFFICULTÉ");
+        difficulty.setCellValueFactory(data -> new ReadOnlyStringWrapper(
+                data.getValue().difficulty()));
+        difficulty.setPrefWidth(110);
+        difficulty.setMinWidth(90);
+
+        TableColumn<ExerciseItem, String> expected = new TableColumn<>("MOT-CLÉ ATTENDU");
+        expected.setCellValueFactory(data -> new ReadOnlyStringWrapper(
+                data.getValue().expectedKeyword()));
+        expected.setPrefWidth(200);
+
+        TableColumn<ExerciseItem, Void> actions = new TableColumn<>("ACTIONS");
+        actions.setPrefWidth(110);
+        actions.setMinWidth(110);
+        actions.setCellFactory(column -> new TableCell<>() {
+            private final Button edit = Ui.iconButton("edit", "Modifier",
+                    () -> exerciseDialog(item(), languages));
+            private final Button delete = Ui.iconButton("trash", "Supprimer", this::confirmDelete);
+            private final HBox box = Ui.hbox(4, edit, delete);
+
+            private ExerciseItem item() {
+                return getTableView().getItems().get(getIndex());
+            }
+
+            private void confirmDelete() {
+                ExerciseItem exercise = item();
+                if (exercise != null && Alerts.confirm(TeacherView.this, "Supprimer l'exercice",
+                        "Supprimer « " + exercise.title() + " » ? Cette action est définitive.")) {
+                    if (listener != null) {
+                        listener.onDeleteExercise(exercise.id());
+                    }
+                }
+            }
+
+            @Override
+            protected void updateItem(Void value, boolean empty) {
+                super.updateItem(value, empty);
+                setGraphic(empty ? null : box);
+            }
+        });
+
+        table.getColumns().addAll(track, title, level, difficulty, expected, actions);
+        return table;
+    }
+
+    private void exerciseDialog(ExerciseItem existing, List<LanguageInfo> languages) {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle(existing == null ? "Nouvel exercice" : "Modifier l'exercice");
+        dialog.setHeaderText(existing == null ? "Créer un exercice"
+                : "Modifier « " + existing.title() + " »");
+        styleDialog(dialog);
+
+        ComboBox<LanguageInfo> track = languageCombo(languages);
+        if (existing != null) {
+            select(track, existing.track());
+        } else if (!track.getItems().isEmpty()) {
+            track.setValue(track.getItems().get(0));
+        }
+
+        TextField title = new TextField(existing == null ? "" : existing.title());
+        title.setPromptText("Titre de l'exercice");
+        title.getStyleClass().add("field");
+
+        TextArea description = new TextArea(existing == null ? "" : existing.description());
+        description.setPromptText("Consigne de l'exercice");
+        description.setPrefRowCount(4);
+        description.setWrapText(true);
+
+        ComboBox<Integer> level = new ComboBox<>();
+        level.getItems().setAll(1, 2, 3);
+        level.setValue(existing == null ? 1 : existing.level());
+        level.setMaxWidth(Double.MAX_VALUE);
+        level.getStyleClass().add("field");
+
+        ComboBox<String> difficulty = new ComboBox<>();
+        difficulty.getItems().setAll("Facile", "Moyen", "Difficile");
+        difficulty.setValue(existing == null || existing.difficulty() == null
+                ? "Facile" : existing.difficulty());
+        difficulty.setMaxWidth(Double.MAX_VALUE);
+        difficulty.getStyleClass().add("field");
+
+        TextField expected = new TextField(existing == null ? "" : existing.expectedKeyword());
+        expected.setPromptText("Ex. System.out.println, print, console.log…");
+        expected.getStyleClass().add("field");
+
+        VBox form = Ui.vbox(12,
+                Ui.formField("LANGAGE", track),
+                Ui.formField("TITRE", title),
+                Ui.formField("CONSIGNE", description),
+                Ui.formField("NIVEAU", level),
+                Ui.formField("DIFFICULTÉ", difficulty),
+                Ui.formField("MOT-CLÉ ATTENDU DANS LE CODE", expected),
+                Ui.banner("L'étudiant réussit si son code contient ce mot-clé "
+                        + "(insensible à la casse).", true));
+        form.setPadding(new Insets(12, 4, 4, 4));
+        form.setPrefWidth(480);
+
+        dialog.getDialogPane().setContent(form);
+        ButtonType save = new ButtonType("Enregistrer", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
+
+        Node saveButton = dialog.getDialogPane().lookupButton(save);
+        saveButton.addEventFilter(ActionEvent.ACTION, event -> {
+            if (title.getText() == null || title.getText().isBlank()
+                    || description.getText() == null || description.getText().isBlank()
+                    || expected.getText() == null || expected.getText().isBlank()) {
+                event.consume();
+                Alerts.info(dialog.getDialogPane(),
+                        "Remplissez le titre, la consigne et le mot-clé attendu.");
+            }
+        });
+
+        dialog.showAndWait().ifPresent(result -> {
+            if (result != save || listener == null) {
+                return;
+            }
+            LanguageInfo language = track.getValue();
+            if (language == null) {
+                showInfo("Choisissez un langage.");
+                return;
+            }
+            listener.onSaveExercise(existing == null ? null : existing.id(),
+                    language.code(), level.getValue(), title.getText(), description.getText(),
+                    difficulty.getValue(), expected.getText());
+        });
+    }
+
+    /* ============================================================ STUDENTS */
     public void showStudents(List<StudentOverview> students) {
-        JPanel p = Theme.page("Suivi des apprenants",
-                "Progression des apprenants inscrits dans vos langages.");
+        TableView<StudentOverview> table = new TableView<>();
+        table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        table.setFixedCellSize(52);
+        table.setPrefHeight(460);
+        table.setPlaceholder(Ui.empty("Aucun étudiant dans vos langages pour le moment."));
 
-        JPanel wrap = new JPanel(new BorderLayout(0, 16));
-        wrap.setOpaque(false);
+        TableColumn<StudentOverview, String> name = new TableColumn<>("ÉTUDIANT");
+        name.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().name()));
+        name.setPrefWidth(180);
 
-        String[] columns = {"Nom", "Identifiant", "Parcours", "Progression",
-                "Derni\u00e8re activit\u00e9"};
-        Object[][] rows = new Object[students.size()][columns.length];
-        for (int i = 0; i < students.size(); i++) {
-            StudentOverview student = students.get(i);
-            rows[i][0] = student.name();
-            rows[i][1] = student.username();
-            rows[i][2] = student.track();
-            rows[i][3] = student.progress() + "%";
-            rows[i][4] = student.lastActivity();
+        TableColumn<StudentOverview, String> username = new TableColumn<>("IDENTIFIANT");
+        username.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().username()));
+        username.setPrefWidth(130);
+
+        TableColumn<StudentOverview, String> track = new TableColumn<>("LANGAGE");
+        track.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().track()));
+        track.setPrefWidth(110);
+
+        TableColumn<StudentOverview, Number> progress = new TableColumn<>("PROGRESSION");
+        progress.setCellValueFactory(data -> new ReadOnlyDoubleWrapper(data.getValue().progress()));
+        progress.setPrefWidth(190);
+        progress.setCellFactory(column -> new TableCell<>() {
+            private final ProgressBar bar = Ui.progress(0);
+            private final Label label = Ui.label("", "muted");
+
+            @Override
+            protected void updateItem(Number value, boolean empty) {
+                super.updateItem(value, empty);
+                if (empty || value == null) {
+                    setGraphic(null);
+                } else {
+                    bar.setProgress(value.doubleValue() / 100.0);
+                    label.setText(value.intValue() + "%");
+                    HBox box = Ui.hbox(9, bar, label);
+                    HBox.setHgrow(bar, Priority.ALWAYS);
+                    setGraphic(box);
+                }
+            }
+        });
+
+        TableColumn<StudentOverview, String> last = new TableColumn<>("DERNIÈRE ACTIVITÉ");
+        last.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().lastActivity()));
+        last.setPrefWidth(260);
+
+        table.getColumns().addAll(name, username, track, progress, last);
+        table.getItems().setAll(students);
+
+        setPage(Ui.page("Suivi des apprenants",
+                "La progression et la dernière activité des étudiants de vos langages.",
+                null, table));
+    }
+
+    /* ============================================================= HELPERS */
+    private ComboBox<LanguageInfo> languageCombo(List<LanguageInfo> languages) {
+        ComboBox<LanguageInfo> combo = new ComboBox<>();
+        combo.getItems().setAll(languages);
+        combo.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(LanguageInfo language) {
+                return language == null ? "" : language.label();
+            }
+
+            @Override
+            public LanguageInfo fromString(String text) {
+                return null;
+            }
+        });
+        combo.setMaxWidth(Double.MAX_VALUE);
+        return combo;
+    }
+
+    private void select(ComboBox<LanguageInfo> combo, String code) {
+        for (LanguageInfo item : combo.getItems()) {
+            if (item.code().equals(code)) {
+                combo.setValue(item);
+                return;
+            }
         }
-
-        JScrollPane table = table(columns, rows);
-        table.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
-        wrap.add(table, BorderLayout.CENTER);
-        p.add(wrap, BorderLayout.CENTER);
-        setPage(p);
+        if (!combo.getItems().isEmpty()) {
+            combo.setValue(combo.getItems().get(0));
+        }
     }
 
-    /* ================================================================ HELPERS */
-    public void showInfo(String message) {
-        JOptionPane.showMessageDialog(this, message);
-    }
-
-    private JScrollPane scroll(JComponent content) {
-        JScrollPane scroll = new JScrollPane(content);
-        scroll.setBorder(null);
-        scroll.setOpaque(false);
-        scroll.getViewport().setOpaque(false);
-        scroll.getVerticalScrollBar().setUnitIncrement(14);
-        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        return scroll;
-    }
-
-    private JLabel muted(String text) {
-        JLabel label = new JLabel(text);
-        label.setFont(Theme.fontPlain(13));
-        label.setForeground(Theme.MUTED);
-        return label;
-    }
-
-    private static JLabel fieldLabel(String text) {
-        JLabel label = new JLabel(text);
-        label.setFont(Theme.fontBold(12));
-        label.setForeground(Theme.MUTED);
-        label.setAlignmentX(LEFT_ALIGNMENT);
-        label.setBorder(new EmptyBorder(0, 2, 4, 0));
-        return label;
-    }
-
-    private JPanel activityRow(ActivityInfo activity) {
-        Color tone = Theme.toneForeground(activity.tone());
-
-        JPanel row = new JPanel(new BorderLayout(12, 0));
-        row.setOpaque(false);
-        row.setAlignmentX(LEFT_ALIGNMENT);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
-        row.setBorder(new EmptyBorder(6, 0, 6, 2));
-
-        row.add(DashboardKit.iconBadge(activityIcon(activity.tone()), tone,
-                Theme.toneBackground(activity.tone()), 34), BorderLayout.WEST);
-
-        JPanel text = new JPanel();
-        text.setOpaque(false);
-        text.setLayout(new BoxLayout(text, BoxLayout.Y_AXIS));
-        text.setAlignmentX(LEFT_ALIGNMENT);
-        text.add(Box.createVerticalGlue());
-
-        JLabel t = new JLabel(activity.title());
-        t.setFont(Theme.fontBold(12));
-        t.setForeground(Theme.TEXT);
-        t.setAlignmentX(LEFT_ALIGNMENT);
-
-        JLabel s = new JLabel(shorten(activity.subtitle(), 66));
-        s.setFont(Theme.fontPlain(10));
-        s.setForeground(Theme.MUTED);
-        s.setAlignmentX(LEFT_ALIGNMENT);
-
-        text.add(t);
-        text.add(Box.createVerticalStrut(2));
-        text.add(s);
-        text.add(Box.createVerticalGlue());
-
-        row.add(text, BorderLayout.CENTER);
-        row.add(Theme.badge(activity.badge(), tone,
-                Theme.toneBackground(activity.tone())), BorderLayout.EAST);
-        return row;
-    }
-
-    private static String activityIcon(Tone tone) {
-        return switch (tone) {
-            case GREEN -> "check";
-            case AMBER -> "clock";
-            case RED -> "flame";
-            default -> "play";
-        };
-    }
-
-    private JScrollPane table(String[] columns, Object[][] rows) {
-        JTable table = new JTable(rows, columns);
-        table.setRowHeight(40);
-        table.setFont(Theme.fontPlain(13));
-        table.setForeground(Theme.TEXT);
-        table.setBackground(Color.WHITE);
-        table.setSelectionBackground(Theme.PURPLE_SOFT);
-        table.setSelectionForeground(Theme.TEXT);
-        table.setShowVerticalLines(false);
-        table.setGridColor(Theme.BORDER);
-        table.setFillsViewportHeight(true);
-        table.setIntercellSpacing(new Dimension(0, 0));
-        table.setFocusable(false);
-
-        DefaultTableCellRenderer cells = new DefaultTableCellRenderer();
-        cells.setBorder(new EmptyBorder(0, 14, 0, 14));
-        cells.setHorizontalAlignment(SwingConstants.LEFT);
-        table.setDefaultRenderer(Object.class, cells);
-
-        DefaultTableCellRenderer header = new DefaultTableCellRenderer();
-        header.setOpaque(true);
-        header.setBackground(Theme.NAVY_SOFT);
-        header.setForeground(Color.WHITE);
-        header.setFont(Theme.fontBold(11));
-        header.setBorder(new EmptyBorder(12, 14, 12, 14));
-        header.setHorizontalAlignment(SwingConstants.LEFT);
-        table.getTableHeader().setDefaultRenderer(header);
-        table.getTableHeader().setReorderingAllowed(false);
-        table.getTableHeader().setResizingAllowed(false);
-        table.getTableHeader().setPreferredSize(new Dimension(0, 42));
-
-        JScrollPane scroll = new JScrollPane(table);
-        scroll.setColumnHeaderView(table.getTableHeader());
-        scroll.setBorder(BorderFactory.createLineBorder(Theme.BORDER));
-        scroll.getViewport().setBackground(Color.WHITE);
-        return scroll;
-    }
-
-    private void setPage(JPanel page) {
-        body.removeAll();
-        body.add(page, BorderLayout.CENTER);
-        body.revalidate();
-        body.repaint();
+    private void styleDialog(Dialog<?> dialog) {
+        if (getScene() != null) {
+            dialog.getDialogPane().getStylesheets().addAll(getScene().getStylesheets());
+            dialog.initOwner(getScene().getWindow());
+        }
+        dialog.getDialogPane().getStyleClass().add("app-dialog");
     }
 
     private void requestNavigate(String page) {
@@ -996,5 +841,13 @@ public class TeacherView extends JPanel {
         if (listener != null) {
             listener.onLogout();
         }
+    }
+
+    public void showInfo(String message) {
+        Alerts.info(this, message);
+    }
+
+    private void setPage(Node page) {
+        setCenter(Ui.scroll(page));
     }
 }

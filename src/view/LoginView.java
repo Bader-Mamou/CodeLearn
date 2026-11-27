@@ -1,184 +1,199 @@
 package view;
 
-import model.Role;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.PasswordField;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.shape.Circle;
+import view.components.Icons;
 import view.components.Theme;
-
-import javax.swing.*;
-import javax.swing.border.EmptyBorder;
-import java.awt.*;
-import java.util.List;
+import view.components.Ui;
 
 /**
- * Login screen. It only raises events; the login controller decides what
- * happens next.
+ * Login screen. The role is inferred from the account: the user only enters an
+ * identifier and a password. Self-registration is offered for students only.
  */
-public class LoginView extends JPanel {
+public class LoginView extends HBox {
 
     public interface Listener {
-        void onLogin(String username, String password, Role role);
+        void onLogin(String username, String password);
+
+        void onOpenSignUp();
     }
 
-    private final JComboBox<Role> roleCombo = Theme.comboBox(new Role[0]);
+    private final TextField username = new TextField();
+    private final PasswordField password = new PasswordField();
+    private final Label error = Ui.label("", "error-banner");
     private Listener listener;
 
     public LoginView() {
-        setLayout(new GridBagLayout());
-        setOpaque(true);
+        setFillHeight(true);
+        setAlignment(Pos.CENTER_LEFT);
+        getStyleClass().add("app-bg");
 
-        GridBagConstraints gc = new GridBagConstraints();
-        gc.gridx = 0;
-        gc.gridy = 0;
-        gc.anchor = GridBagConstraints.CENTER;
-
-        /* ------------------------------------------------------------- card */
-        JPanel box = Theme.card();
-        box.setLayout(new GridBagLayout());
-        box.setBorder(new EmptyBorder(40, 44, 40, 44));
-        box.setPreferredSize(new Dimension(420, 560));
-        box.setMaximumSize(new Dimension(480, 640));
-
-        GridBagConstraints c = new GridBagConstraints();
-        c.gridx = 0;
-        c.weightx = 1;
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.anchor = GridBagConstraints.CENTER;
-
-        /* ------------------------------------------------------------ header */
-        JLabel logo = new JLabel("\u2212\u003e CodeLearn");
-        logo.setFont(Theme.fontBold(30));
-        logo.setForeground(Theme.PURPLE);
-        logo.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        JLabel tagline = new JLabel("Apprenez \u00e0 coder, niveau par niveau.");
-        tagline.setFont(Theme.fontPlain(13));
-        tagline.setForeground(Theme.MUTED);
-        tagline.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        JLabel title = new JLabel("Bienvenue !");
-        title.setFont(Theme.fontBold(26));
-        title.setForeground(Theme.TEXT);
-        title.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        JLabel sub = new JLabel("Connectez-vous pour continuer");
-        sub.setFont(Theme.fontPlain(14));
-        sub.setForeground(Theme.TEXT_DIM);
-        sub.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        int y = 0;
-        c.gridy = y++;
-        c.insets = new Insets(0, 0, 4, 0);
-        box.add(logo, c);
-
-        c.gridy = y++;
-        c.insets = new Insets(2, 0, 14, 0);
-        box.add(tagline, c);
-
-        c.gridy = y++;
-        c.insets = new Insets(0, 0, 2, 0);
-        box.add(title, c);
-
-        c.gridy = y++;
-        c.insets = new Insets(4, 0, 26, 0);
-        box.add(sub, c);
-
-        /* ------------------------------------------------------------- fields */
-        JTextField username = Theme.textField();
-        JPasswordField password = Theme.passwordField();
-
-        y = addField(box, c, y, "Identifiant", username, 16);
-        y = addField(box, c, y, "Mot de passe", password, 16);
-        y = addField(box, c, y, "R\u00f4le", roleCombo, 16);
-
-        /* ------------------------------------------------------------- action */
-        JButton connect = Theme.button("Se connecter", "\u27a1");
-        connect.setAlignmentX(Component.CENTER_ALIGNMENT);
-        connect.setMaximumSize(new Dimension(Integer.MAX_VALUE, 50));
-        connect.addActionListener(e -> {
-            Role selected = (Role) roleCombo.getSelectedItem();
-            if (selected != null && listener != null) {
-                listener.onLogin(username.getText().trim(),
-                        new String(password.getPassword()), selected);
-            }
-        });
-
-        c.gridy = y++;
-        c.insets = new Insets(22, 0, 10, 0);
-        box.add(connect, c);
-
-        JLabel hint = new JLabel("D\u00e9mo : etudiant / 1234 \u00b7 sara02 / 1234 \u00b7 admin / 1234");
-        hint.setFont(Theme.fontPlain(10));
-        hint.setForeground(new Color(150, 155, 175));
-        hint.setAlignmentX(Component.CENTER_ALIGNMENT);
-
-        c.gridy = y++;
-        c.insets = new Insets(8, 0, 0, 0);
-        box.add(hint, c);
-
-        /* center the card in the panel */
-        add(box, gc);
+        getChildren().addAll(brandPanel(), formPanel());
+        HBox.setHgrow(getChildren().get(1), Priority.ALWAYS);
     }
 
     public void setListener(Listener listener) {
         this.listener = listener;
     }
 
-    public void setRoles(List<Role> roles) {
-        roleCombo.removeAllItems();
-        for (Role role : roles) {
-            roleCombo.addItem(role);
+    public void showError(String message) {
+        error.setText(message);
+        error.setVisible(true);
+        error.setManaged(true);
+    }
+
+    private VBox brandPanel() {
+        StackPane mark = new StackPane(Icons.icon("code", 22, "#FCFAF5"));
+        mark.getStyleClass().add("brand-mark");
+        mark.setMinSize(42, 42);
+        mark.setPrefSize(42, 42);
+        mark.setMaxSize(42, 42);
+
+        Label brand = Ui.label("CodeLearn", "brand-title");
+        brand.setStyle("-fx-font-size: 24px;");
+        HBox brandRow = Ui.hbox(12, mark, brand);
+
+        Label kicker = Ui.label("APPRENDRE · PRATIQUER · PROGRESSER", "on-dark-eyebrow");
+        Label headline = Ui.label("Apprenez à coder,\nun niveau à la fois.", "hero-title");
+        headline.setStyle("-fx-font-size: 36px; -fx-line-spacing: 4;");
+        headline.setWrapText(true);
+        Label sub = Ui.label("Des cours, des exercices et des tests pour progresser "
+                + "pas à pas, avec un suivi clair de votre parcours.", "auth-quote");
+        sub.setWrapText(true);
+        sub.setMaxWidth(430);
+
+        VBox intro = Ui.vbox(14, kicker, headline, sub);
+        intro.setPadding(new Insets(28, 0, 24, 0));
+
+        VBox code = codeWindow();
+
+        HBox stats = Ui.hbox(36,
+                stat("3", "rôles"),
+                stat("4", "langages"),
+                stat("100%", "en mémoire"));
+
+        Region spacer = new Region();
+        VBox.setVgrow(spacer, Priority.ALWAYS);
+
+        VBox panel = Ui.vbox(0, brandRow, intro, code, spacer, stats);
+        panel.getStyleClass().add("auth-left");
+        panel.setMinWidth(440);
+        panel.setPrefWidth(540);
+        panel.setMaxWidth(600);
+        panel.setMaxHeight(Double.MAX_VALUE);
+        return panel;
+    }
+
+    private VBox codeWindow() {
+        HBox dots = Ui.hbox(6,
+                dot(Theme.WHEAT), dot(Theme.PRAIRIE), dot(Theme.SAND_DEEP));
+        Label file = Ui.label("parcours.java", "code-line");
+        HBox top = Ui.hbox(10, dots, Ui.grow(), file);
+
+        VBox code = Ui.vbox(5,
+                top,
+                Ui.label("public class Etudiant {", "code-line"),
+                Ui.label("    String langage = \"Java\";", "code-accent"),
+                Ui.label("    int niveau = 1;", "code-line"),
+                Ui.label("    // progresser chaque jour", "code-line"),
+                Ui.label("    void apprendre() {", "code-line"),
+                Ui.label("        niveau++;", "code-warm"),
+                Ui.label("    }", "code-line"),
+                Ui.label("}", "code-line"));
+        code.getStyleClass().add("code-window");
+        code.setMaxWidth(430);
+        return code;
+    }
+
+    private VBox stat(String value, String caption) {
+        return Ui.vbox(1, Ui.label(value, "auth-stat"), Ui.label(caption, "auth-stat-label"));
+    }
+
+    private Circle dot(javafx.scene.paint.Color color) {
+        return new Circle(4, color);
+    }
+
+    private VBox formPanel() {
+        Label title = Ui.label("Bon retour !", "title-xl");
+        Label subtitle = Ui.label("Connectez-vous pour reprendre votre parcours. "
+                + "Votre rôle est reconnu automatiquement.", "muted");
+        subtitle.setWrapText(true);
+
+        username.setPromptText("Votre identifiant");
+        username.getStyleClass().add("field");
+        password.setPromptText("Votre mot de passe");
+        password.getStyleClass().add("field");
+
+        error.setVisible(false);
+        error.setManaged(false);
+        error.setWrapText(true);
+
+        Button connect = Ui.primary("Se connecter", "arrow-right", this::submit);
+        connect.setMaxWidth(Double.MAX_VALUE);
+        connect.setPrefHeight(46);
+
+        VBox signup = Ui.vbox(2,
+                Ui.label("Pas encore de compte ?", "muted"),
+                Ui.textButton("Créer un compte étudiant", () -> {
+                    if (listener != null) {
+                        listener.onOpenSignUp();
+                    }
+                }));
+
+        Label hint = Ui.label("Démo : etudiant / 1234  ·  sara02 / 1234  ·  admin / 1234",
+                "muted-soft");
+        hint.setStyle("-fx-font-size: 10px;");
+
+        VBox card = Ui.vbox(16,
+                title,
+                subtitle,
+                Ui.formField("IDENTIFIANT", username),
+                Ui.formField("MOT DE PASSE", password),
+                error,
+                connect,
+                signup,
+                hint);
+        card.getStyleClass().add("auth-card");
+        card.setMaxWidth(440);
+
+        VBox wrapper = new VBox(card);
+        wrapper.getStyleClass().add("auth-right");
+        wrapper.setAlignment(Pos.CENTER);
+        wrapper.setMaxHeight(Double.MAX_VALUE);
+        wrapper.setMaxWidth(Double.MAX_VALUE);
+
+        password.setOnAction(e -> submit());
+        username.textProperty().addListener((obs, old, value) -> hideError());
+        password.textProperty().addListener((obs, old, value) -> hideError());
+        return wrapper;
+    }
+
+    private void hideError() {
+        if (error.isVisible()) {
+            error.setVisible(false);
+            error.setManaged(false);
         }
     }
 
-    public void showError(String message) {
-        JOptionPane.showMessageDialog(this, message, "Connexion",
-                JOptionPane.WARNING_MESSAGE);
-    }
-
-    private int addField(JPanel box, GridBagConstraints c, int y, String labelText,
-                         JComponent field, int topInset) {
-        JLabel label = new JLabel(labelText);
-        label.setFont(Theme.fontBold(11));
-        label.setForeground(Theme.MUTED);
-        label.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        c.gridy = y++;
-        c.insets = new Insets(topInset, 0, 4, 0);
-        box.add(label, c);
-
-        field.setAlignmentX(Component.LEFT_ALIGNMENT);
-        field.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
-        field.setPreferredSize(new Dimension(330, 44));
-
-        c.gridy = y++;
-        c.insets = new Insets(0, 0, 0, 0);
-        box.add(field, c);
-        return y;
-    }
-
-    @Override
-    protected void paintComponent(Graphics g) {
-        Graphics2D g2 = (Graphics2D) g.create();
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
-                RenderingHints.VALUE_ANTIALIAS_ON);
-        g2.setRenderingHint(RenderingHints.KEY_RENDERING,
-                RenderingHints.VALUE_RENDER_QUALITY);
-
-        // soft mesh gradient background
-        GradientPaint gp = new GradientPaint(0, 0,
-                new Color(245, 244, 253),
-                getWidth(), getHeight(),
-                new Color(230, 236, 250));
-        g2.setPaint(gp);
-        g2.fillRect(0, 0, getWidth(), getHeight());
-
-        // decorative blobs
-        g2.setColor(new Color(99, 102, 241, 14));
-        g2.fillOval(getWidth() - 220, -110, 360, 360);
-        g2.setColor(new Color(34, 211, 238, 10));
-        g2.fillOval(-120, getHeight() - 200, 320, 320);
-        g2.setColor(new Color(236, 72, 153, 8));
-        g2.fillOval(getWidth() - 160, getHeight() - 120, 260, 260);
-
-        g2.dispose();
+    private void submit() {
+        String user = username.getText() == null ? "" : username.getText().trim();
+        String pass = password.getText() == null ? "" : password.getText();
+        if (user.isEmpty() || pass.isEmpty()) {
+            showError("Saisissez votre identifiant et votre mot de passe.");
+            return;
+        }
+        if (listener != null) {
+            listener.onLogin(user, pass);
+        }
     }
 }

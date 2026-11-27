@@ -1,0 +1,364 @@
+package view.components;
+
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.ProgressBar;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Arc;
+import javafx.scene.shape.ArcType;
+import javafx.scene.shape.Circle;
+import javafx.scene.shape.StrokeLineCap;
+import model.ActivityInfo;
+import model.StatInfo;
+import model.Tone;
+
+/** Small factory methods shared by every JavaFX view. */
+public final class Ui {
+
+    private Ui() {
+    }
+
+    /* --------------------------------------------------------------- basics */
+    public static Label label(String text, String... classes) {
+        Label label = new Label(text == null ? "" : text);
+        label.getStyleClass().addAll(classes);
+        return label;
+    }
+
+    public static Label title(String text) {
+        return label(text, "title-lg");
+    }
+
+    public static Label heading(String text) {
+        return label(text, "title-md");
+    }
+
+    public static Label muted(String text) {
+        return label(text, "muted", "body");
+    }
+
+    public static Label eyebrow(String text) {
+        return label(text, "eyebrow");
+    }
+
+    public static Label wrapped(Label label) {
+        label.setWrapText(true);
+        return label;
+    }
+
+    public static VBox vbox(double gap, Node... children) {
+        VBox box = new VBox(gap, children);
+        box.setFillWidth(true);
+        return box;
+    }
+
+    public static HBox hbox(double gap, Node... children) {
+        HBox box = new HBox(gap, children);
+        box.setAlignment(Pos.CENTER_LEFT);
+        box.setFillHeight(true);
+        return box;
+    }
+
+    public static HBox row(Node... children) {
+        return hbox(12, children);
+    }
+
+    public static Region grow() {
+        Region region = new Region();
+        HBox.setHgrow(region, Priority.ALWAYS);
+        VBox.setVgrow(region, Priority.ALWAYS);
+        return region;
+    }
+
+    public static Region gap(double width) {
+        Region region = new Region();
+        region.setMinWidth(width);
+        region.setPrefWidth(width);
+        region.setMaxWidth(width);
+        return region;
+    }
+
+    public static Region divider() {
+        Region line = new Region();
+        line.getStyleClass().add("divider");
+        line.setMaxWidth(Double.MAX_VALUE);
+        return line;
+    }
+
+    public static Region verticalDivider() {
+        Region line = new Region();
+        line.setStyle("-fx-background-color: -sand-deep;");
+        line.setMinWidth(1);
+        line.setPrefWidth(1);
+        line.setMaxWidth(1);
+        line.setMaxHeight(Double.MAX_VALUE);
+        return line;
+    }
+
+    /* -------------------------------------------------------------- buttons */
+    public static Button button(String text, String... classes) {
+        Button button = new Button(text);
+        button.getStyleClass().addAll(classes);
+        return button;
+    }
+
+    public static Button primary(String text, String icon, Runnable action) {
+        Button button = button(text, "primary-button");
+        if (icon != null) {
+            button.setGraphic(Icons.icon(icon, 16, "#FCFAF5"));
+            button.setGraphicTextGap(9);
+        }
+        button.setOnAction(e -> action.run());
+        return button;
+    }
+
+    public static Button secondary(String text, String icon, Runnable action) {
+        Button button = button(text, "secondary-button");
+        if (icon != null) {
+            button.setGraphic(Icons.icon(icon, 15, "#52683F"));
+            button.setGraphicTextGap(8);
+        }
+        button.setOnAction(e -> action.run());
+        return button;
+    }
+
+    public static Button ghost(String text, Runnable action) {
+        Button button = button(text, "ghost-button");
+        button.setOnAction(e -> action.run());
+        return button;
+    }
+
+    public static Button danger(String text, String icon, Runnable action) {
+        Button button = button(text, "danger-button");
+        if (icon != null) {
+            button.setGraphic(Icons.icon(icon, 15, "#3A2E27"));
+            button.setGraphicTextGap(7);
+        }
+        button.setOnAction(e -> action.run());
+        return button;
+    }
+
+    public static Button textButton(String text, Runnable action) {
+        Button button = button(text, "text-button");
+        button.setOnAction(e -> action.run());
+        return button;
+    }
+
+    public static Button iconButton(String icon, String tooltip, Runnable action) {
+        Button button = button("", "icon-button");
+        button.setGraphic(Icons.icon(icon, 17, "#3A2E27"));
+        button.setTooltip(new javafx.scene.control.Tooltip(tooltip));
+        button.setOnAction(e -> action.run());
+        return button;
+    }
+
+    public static Button smallSecondary(String text, String icon, Runnable action) {
+        Button button = secondary(text, icon, action);
+        button.getStyleClass().add("small-button");
+        return button;
+    }
+
+    /* --------------------------------------------------------------- badges */
+    public static Label badge(String text, String variant) {
+        return label(text, "badge", variant);
+    }
+
+    public static Label toneBadge(String text, Tone tone) {
+        return badge(text, Theme.toneClass(tone));
+    }
+
+    public static Node toneDot(Tone tone) {
+        Circle circle = new Circle(4.5, Theme.toneColor(tone));
+        StackPane holder = new StackPane(circle);
+        holder.setMinSize(10, 10);
+        holder.setPrefSize(10, 10);
+        holder.setMaxSize(10, 10);
+        return holder;
+    }
+
+    /* --------------------------------------------------------------- cards */
+    public static VBox card(Node... children) {
+        VBox box = vbox(12, children);
+        box.getStyleClass().add("card");
+        return box;
+    }
+
+    public static VBox cardFlat(Node... children) {
+        VBox box = vbox(10, children);
+        box.getStyleClass().add("card-flat");
+        return box;
+    }
+
+    public static VBox formField(String labelText, Node field) {
+        Label label = label(labelText, "field-label");
+        VBox box = vbox(6, label, field);
+        if (field instanceof Region region) {
+            region.setMaxWidth(Double.MAX_VALUE);
+        }
+        return box;
+    }
+
+    public static VBox banner(String message, boolean success) {
+        Label label = wrapped(label(message, "body"));
+        VBox box = vbox(0, label);
+        box.setStyle(success
+                ? "-fx-background-color: derive(-prairie, 80%); -fx-background-radius: 10; -fx-padding: 10 13;"
+                : "-fx-background-color: derive(-wheat, 76%); -fx-background-radius: 10; -fx-padding: 10 13;");
+        return box;
+    }
+
+    /* ------------------------------------------------------------- progress */
+    public static ProgressBar progress(double percent) {
+        return progress(percent, null);
+    }
+
+    public static ProgressBar progress(double percent, String variant) {
+        ProgressBar bar = new ProgressBar(Math.max(0, Math.min(1, percent / 100.0)));
+        bar.setMaxWidth(Double.MAX_VALUE);
+        if (variant != null) {
+            bar.getStyleClass().add(variant);
+        }
+        return bar;
+    }
+
+    /** Circular progress ring with its percentage in the middle. */
+    public static StackPane ring(int percent, double size) {
+        double stroke = Math.max(7, size * 0.075);
+        double radius = size / 2 - stroke;
+        double centerX = size / 2;
+        double centerY = size / 2;
+
+        Circle track = new Circle(centerX, centerY, radius);
+        track.setFill(Color.TRANSPARENT);
+        track.setStroke(Theme.SAND_DEEP);
+        track.setStrokeWidth(stroke);
+
+        Arc value = new Arc(centerX, centerY, radius, radius, 90, -3.6 * Math.max(0, Math.min(100, percent)));
+        value.setType(ArcType.OPEN);
+        value.setFill(Color.TRANSPARENT);
+        value.setStroke(Theme.MOSS);
+        value.setStrokeWidth(stroke);
+        value.setStrokeLineCap(StrokeLineCap.ROUND);
+
+        Label number = label(percent + "%", "title-md");
+        number.setStyle("-fx-font-size: " + Math.round(size * 0.24) + "px; -fx-font-weight: bold;");
+        Label caption = label("global", "muted");
+        caption.setStyle("-fx-font-size: 10px;");
+
+        VBox center = vbox(0, number, caption);
+        center.setAlignment(Pos.CENTER);
+
+        StackPane pane = new StackPane(track, value, center);
+        pane.setMinSize(size, size);
+        pane.setPrefSize(size, size);
+        pane.setMaxSize(size, size);
+        return pane;
+    }
+
+    /* ----------------------------------------------------------- stat cards */
+    public static HBox statCard(StatInfo stat, String icon) {
+        StackPane iconBox = new StackPane(Icons.icon(icon, 19, "#52683F"));
+        iconBox.setStyle("-fx-background-color: derive(-moss, 86%); -fx-background-radius: 11;");
+        iconBox.setMinSize(40, 40);
+        iconBox.setPrefSize(40, 40);
+        iconBox.setMaxSize(40, 40);
+
+        Label value = label(stat.value(), "title-lg");
+        value.setStyle("-fx-font-size: 22px; -fx-text-fill: " + hex(Theme.toneColor(stat.tone())) + ";");
+        Label caption = label(stat.label(), "muted");
+        caption.setStyle("-fx-font-size: 11px;");
+
+        VBox texts = vbox(1, value, caption);
+        HBox box = hbox(12, iconBox, texts);
+        box.getStyleClass().add("card-flat");
+        box.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(box, Priority.ALWAYS);
+        return box;
+    }
+
+    public static HBox activityRow(ActivityInfo activity) {
+        Node dot = toneDot(activity.tone());
+        Label title = label(activity.title(), "body");
+        title.setWrapText(true);
+        VBox texts = vbox(1, title, label(activity.subtitle(), "muted"));
+        HBox row = hbox(10, dot, texts);
+        row.setAlignment(Pos.TOP_LEFT);
+        row.setPadding(new Insets(6, 0, 6, 0));
+        HBox.setHgrow(texts, Priority.ALWAYS);
+        if (activity.badge() != null && !activity.badge().isBlank()) {
+            row.getChildren().addAll(grow(), toneBadge(activity.badge(), activity.tone()));
+        }
+        return row;
+    }
+
+    /* --------------------------------------------------------------- pages */
+    public static VBox pageHeader(String title, String subtitle, Node actions) {
+        Label titleLabel = label(title, "title-lg");
+        Label subtitleLabel = wrapped(label(subtitle, "muted", "body"));
+        VBox texts = vbox(4, titleLabel, subtitleLabel);
+        HBox header = hbox(16, texts);
+        if (actions != null) {
+            header.getChildren().addAll(grow(), actions);
+        }
+        return vbox(0, header);
+    }
+
+    public static VBox page(String title, String subtitle, Node actions, Node... blocks) {
+        VBox page = vbox(20);
+        page.setPadding(new Insets(28, 34, 34, 34));
+        page.getChildren().add(pageHeader(title, subtitle, actions));
+        page.getChildren().addAll(blocks);
+        page.setAlignment(Pos.TOP_LEFT);
+        return page;
+    }
+
+    public static ScrollPane scroll(Node content) {
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroll.setPannable(true);
+        scroll.getStyleClass().add("content-scroll");
+        return scroll;
+    }
+
+    public static VBox sectionTitle(String title, String actionText, Runnable action) {
+        HBox row = hbox(12, label(title, "title-md"));
+        if (actionText != null) {
+            row.getChildren().addAll(grow(), textButton(actionText, action));
+        }
+        return vbox(10, row);
+    }
+
+    public static Label empty(String text) {
+        Label label = wrapped(label(text, "muted"));
+        label.setPadding(new Insets(18));
+        return label;
+    }
+
+    /* --------------------------------------------------------------- helpers */
+    public static String hex(Color color) {
+        return String.format("#%02X%02X%02X",
+                (int) Math.round(color.getRed() * 255),
+                (int) Math.round(color.getGreen() * 255),
+                (int) Math.round(color.getBlue() * 255));
+    }
+
+    public static void fillWidth(Region region) {
+        region.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(region, Priority.ALWAYS);
+    }
+
+    public static void setMargin(Node node, Insets insets) {
+        VBox.setMargin(node, insets);
+    }
+}
