@@ -49,6 +49,62 @@ public final class StudentModel {
         return state.progress(session.username());
     }
 
+    /** Teachers that can be chosen by the student, with their assigned languages. */
+    public List<TeacherAccount> teachers() {
+        List<TeacherAccount> teachers = new ArrayList<>();
+        for (UserAccount user : state.users()) {
+            if (user.role() == Role.TEACHER) {
+                teachers.add(new TeacherAccount(user.name(), user.username(), user.languages(),
+                        user.freeSubscription(), user.subscriptionPrice()));
+            }
+        }
+        return teachers;
+    }
+
+    /** Active subscription of the student, or {@code null} if none exists. */
+    public Subscription subscription() {
+        return state.subscription(session.username());
+    }
+
+    public boolean hasSubscription() {
+        return subscription() != null;
+    }
+
+    /** Message displayed when a level test is failed and a heart is lost. */
+    public String lostHeartMessage() {
+        return english()
+                ? "You lost a heart. It comes back in 8 hours."
+                : "Vous avez perdu un coeur. Il reviendra dans 8 heures.";
+    }
+
+    /** Languages taught by the teacher the student is subscribed to. */
+    public List<LanguageInfo> subscriptionLanguages() {
+        Subscription subscription = subscription();
+        if (subscription == null) {
+            return List.of();
+        }
+        UserAccount teacher = state.user(subscription.teacherUsername());
+        if (teacher == null) {
+            return List.of();
+        }
+        List<LanguageInfo> result = new ArrayList<>();
+        for (String code : teacher.languages()) {
+            LanguageInfo info = ProgrammingLanguages.find(code);
+            if (info != null) {
+                result.add(info);
+            }
+        }
+        return result;
+    }
+
+    public String subscribe(String teacherUsername, String languageCode) {
+        return state.subscribe(session.username(), teacherUsername, languageCode);
+    }
+
+    public String unsubscribe() {
+        return state.unsubscribe(session.username());
+    }
+
     public StudentSummary summary() {
         Map<String, String> t = texts(session.language());
         String track = trackLabel();
@@ -61,6 +117,8 @@ public final class StudentModel {
                 t.get("heroSubtitle"),
                 levelName(t),
                 progress.percent(),
+                progress.hearts(),
+                progress.heartsRemainingMs(),
                 streak(),
                 levels(),
                 List.of(
@@ -194,12 +252,30 @@ public final class StudentModel {
         return current;
     }
 
-    /** A level is unlocked when the previous one has been fully completed. */
+    /** A level is unlocked when the student still has at least one heart. */
     public boolean levelUnlocked(int level) {
+        if (hearts() <= 0) {
+            return false;
+        }
         if (level <= 1) {
             return true;
         }
         return levelCompleted(level - 1);
+    }
+
+    /** Hearts remaining before the next test attempt. */
+    public int hearts() {
+        return progress().hearts();
+    }
+
+    /** Maximum number of hearts. */
+    public int maxHearts() {
+        return progress().maxHearts();
+    }
+
+    /** Milliseconds left before the next lost heart comes back. */
+    public long heartsRemainingMs() {
+        return progress().heartsRemainingMs();
     }
 
     /**
@@ -274,10 +350,13 @@ public final class StudentModel {
     /* ============================================================== COURSES */
 
     public List<CourseInfo> courses() {
+        if (!hasSubscription()) {
+            return List.of();
+        }
         StudentProgress progress = progress();
         List<CourseInfo> result = new ArrayList<>();
         for (CourseItem item : state.courses()) {
-            if (!item.track().equals(trackCode()) || !levelUnlocked(item.level())) {
+            if (!item.track().equals(trackCode())) {
                 continue;
             }
             boolean done = progress.completedCourses().contains(courseKey(item));
@@ -305,12 +384,12 @@ public final class StudentModel {
     /* ============================================================ EXERCISES */
 
     public List<ExerciseInfo> exercises() {
+        if (!hasSubscription()) {
+            return List.of();
+        }
         StudentProgress progress = progress();
         List<ExerciseInfo> result = new ArrayList<>();
         for (ExerciseItem item : state.exercisesFor(List.of(trackCode()))) {
-            if (!levelUnlocked(item.level())) {
-                continue;
-            }
             result.add(new ExerciseInfo(item.id(), item.level(), item.title(), item.description(),
                     item.difficulty(), toneForLevel(item.difficulty()),
                     progress.completedExercises().contains(exerciseKey(item.id())),
@@ -338,6 +417,10 @@ public final class StudentModel {
     }
 
     public TestResult submitExercise(ExerciseInfo exercise, String code) {
+        if (!hasSubscription()) {
+            return new TestResult(false, 0,
+                    "Abonnez-vous à un enseignant pour accéder aux exercices.");
+        }
         if (code == null || code.isBlank()) {
             return new TestResult(false, 0, "\u00c9crivez votre solution avant de la v\u00e9rifier.");
         }
@@ -369,10 +452,13 @@ public final class StudentModel {
     /* ============================================================== TESTS */
 
     public List<TestQuestion> testQuestions(int level) {
-        return state.questions(trackCode(), level);
+        return hasSubscription() ? state.questions(trackCode(), level) : List.of();
     }
 
     public List<LevelTestInfo> levelTests() {
+        if (!hasSubscription()) {
+            return List.of();
+        }
         StudentTexts t = StudentTexts.forLanguage(session.language());
         List<LevelTestInfo> result = new ArrayList<>();
         for (int level = 1; level <= LEVEL_COUNT; level++) {
@@ -387,6 +473,10 @@ public final class StudentModel {
     }
 
     public TestResult submitTest(int level, List<Integer> selectedOptions) {
+        if (!hasSubscription()) {
+            return new TestResult(false, 0,
+                    "Abonnez-vous à un enseignant pour accéder aux tests.");
+        }
         List<TestQuestion> questions = testQuestions(level);
         if (questions.isEmpty()) {
             return new TestResult(false, 0, "Aucun test n'est disponible pour ce niveau.");
@@ -413,6 +503,9 @@ public final class StudentModel {
 
         int score = (int) Math.round(100.0 * correctCount / questions.size());
         boolean passed = score >= StudentProgress.PASS_THRESHOLD;
+        if (!passed) {
+            progress().loseHeart();
+        }
         String title = passed
                 ? (english() ? "Test passed: " + score + "%" : "Test r\u00e9ussi : " + score + "%")
                 : (english() ? "Test failed: " + score + "%" : "Test \u00e9chou\u00e9 : " + score + "%");
@@ -424,6 +517,11 @@ public final class StudentModel {
                         ? "Bravo, vous ma\u00eetessez ce QCM."
                         : "Il faut au moins 60 % pour r\u00e9ussir.")
                 + (corrections.length() == 0 ? "" : "\n\nCorrig\u00e9 des erreurs :" + corrections);
+        if (!passed) {
+            message += (english()
+                    ? " You lost a heart. It comes back in 8 hours."
+                    : " Vous avez perdu un coeur. Il reviendra dans 8 heures.");
+        }
         return new TestResult(passed, score, message);
     }
 
@@ -455,26 +553,37 @@ public final class StudentModel {
             default -> t.l1Name();
         };
         String levelName = currentLevelName;
+        UserAccount user = state.user(session.username());
         return new ProfileInfo(userName(), "\u00c9tudiant", trackLabel(),
                 "Niveau " + currentLevel() + " \u2014 " + levelName,
-                session.language(), trackCode());
+                session.language(), trackCode(),
+                user == null ? null : user.teacherUsername());
     }
 
     /** Saves the profile fields edited from the student profile page. */
-    public void updateProfile(String name, String language, String track) {
+    public String updateProfile(String name, String language, String track) {
         UserAccount user = state.user(session.username());
         if (user == null) {
-            return;
+            return "Utilisateur introuvable.";
         }
-        if (name != null && !name.isBlank()) {
-            user.setName(name.trim());
+        if (name == null || name.isBlank()) {
+            return "Le nom est obligatoire.";
         }
+        Subscription subscription = subscription();
+        if (subscription != null && track != null && !track.isBlank()) {
+            UserAccount teacher = state.user(subscription.teacherUsername());
+            if (teacher != null && !teacher.languages().contains(track)) {
+                return "Choisissez un langage enseigné par votre enseignant.";
+            }
+        }
+        user.setName(name.trim());
         if (language != null && !language.isBlank()) {
             user.setLanguage(language);
         }
         if (track != null && !track.isBlank()) {
             user.setTrack(track);
         }
+        return null;
     }
 
     public Session session() {

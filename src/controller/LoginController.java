@@ -11,6 +11,8 @@ public final class LoginController implements LoginView.Listener {
         void onLogin(String username, String password);
 
         void onOpenSignUp();
+
+        void onBack();
     }
 
     private final LoginModel model;
@@ -35,6 +37,11 @@ public final class LoginController implements LoginView.Listener {
     @Override
     public void onOpenSignUp() {
         listener.onOpenSignUp();
+    }
+
+    @Override
+    public void onBack() {
+        listener.onBack();
     }
 
     /** Authenticates and returns a session, or {@code null}. */

@@ -34,6 +34,7 @@ public final class Icons {
             Map.entry("lock", "M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4"),
             Map.entry("play", "M5 3l14 9-14 9z"),
             Map.entry("flame", "M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3.5z"),
+            Map.entry("heart", "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"),
             Map.entry("star", "m12 2 3.09 6.26L22 9.27l-5 4.87L18.18 21 12 17.77 5.82 21 7 14.14 2 9.27l6.91-1.01z"),
             Map.entry("graduation", "M22 10 12 5 2 10l10 5 10-5z M6 12v5c0 1.5 3 3 6 3s6-1.5 6-3v-5"),
             Map.entry("clock", "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 2"),
@@ -68,6 +69,29 @@ public final class Icons {
 
     public static Node icon(String name, double size, Color color) {
         return icon(name, size, toHex(color));
+    }
+
+    /** Heart icon, optionally filled with the given colour. */
+    public static Node heart(double size, String color, boolean filled) {
+        SVGPath path = new SVGPath();
+        path.setContent(PATHS.getOrDefault("heart", PATHS.get("code")));
+        Color c = Color.web(color);
+        path.setFill(filled ? c : Color.TRANSPARENT);
+        path.setStroke(filled ? Color.TRANSPARENT : c);
+        path.setStrokeWidth(filled ? 0 : 1.8);
+        path.setStrokeLineCap(StrokeLineCap.ROUND);
+        path.setStrokeLineJoin(StrokeLineJoin.ROUND);
+
+        double scale = size / 24.0;
+        path.setScaleX(scale);
+        path.setScaleY(scale);
+
+        StackPane holder = new StackPane(path);
+        holder.setMinSize(size, size);
+        holder.setPrefSize(size, size);
+        holder.setMaxSize(size, size);
+        holder.getStyleClass().add("icon-holder");
+        return holder;
     }
 
     private static String toHex(Color color) {

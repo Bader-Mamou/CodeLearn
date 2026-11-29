@@ -17,6 +17,7 @@ public final class AppState {
     private final List<ExerciseItem> exercises = new ArrayList<>();
     private final Map<String, List<TestQuestion>> questions = new HashMap<>();
     private final Map<String, StudentProgress> progress = new HashMap<>();
+    private final Map<String, Subscription> subscriptions = new HashMap<>();
 
     private Session session;
 
@@ -26,6 +27,7 @@ public final class AppState {
         seedExercises();
         seedQuestions();
         seedProgress();
+        seedSubscriptions();
     }
 
     /* --------------------------------------------------------------- session */
@@ -166,6 +168,14 @@ public final class AppState {
         }
         users.remove(user);
         progress.remove(user.username());
+        subscriptions.entrySet().removeIf(entry ->
+                sameUsername(entry.getKey(), user.username())
+                        || sameUsername(entry.getValue().teacherUsername(), user.username()));
+        for (UserAccount other : users) {
+            if (sameUsername(other.teacherUsername(), user.username())) {
+                other.setTeacherUsername(null);
+            }
+        }
         return null;
     }
 
@@ -178,7 +188,8 @@ public final class AppState {
         List<TeacherAccount> teachers = new ArrayList<>();
         for (UserAccount user : users) {
             if (user.role() == Role.TEACHER) {
-                teachers.add(new TeacherAccount(user.name(), user.username(), user.languages()));
+                teachers.add(new TeacherAccount(user.name(), user.username(), user.languages(),
+                        user.freeSubscription(), user.subscriptionPrice()));
             }
         }
         return teachers;
@@ -203,6 +214,99 @@ public final class AppState {
             }
         }
         return available;
+    }
+
+    /* ---------------------------------------------------------- subscriptions */
+
+    /** Active subscription of a student, or {@code null} if none exists. */
+    public Subscription subscription(String studentUsername) {
+        UserAccount student = user(studentUsername);
+        return student == null ? null : subscriptions.get(student.username());
+    }
+
+    /** Active subscriptions addressed to one teacher. */
+    public List<Subscription> subscriptionsFor(String teacherUsername) {
+        List<Subscription> result = new ArrayList<>();
+        for (Subscription subscription : subscriptions.values()) {
+            if (sameUsername(subscription.teacherUsername(), teacherUsername)) {
+                result.add(subscription);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Subscribes a student to a teacher for one of the teacher's languages.
+     * A new subscription replaces the student's previous one.
+     */
+    public String subscribe(String studentUsername, String teacherUsername, String language) {
+        UserAccount student = user(studentUsername);
+        if (student == null || student.role() != Role.STUDENT) {
+            return "Étudiant introuvable.";
+        }
+        UserAccount teacher = user(teacherUsername);
+        if (teacher == null || teacher.role() != Role.TEACHER) {
+            return "Choisissez un enseignant valide.";
+        }
+        if (language == null || !teacher.languages().contains(language)) {
+            return "Choisissez un langage enseigné par cet enseignant.";
+        }
+        boolean free = teacher.freeSubscription();
+        int price = free ? 0 : teacher.subscriptionPrice();
+        subscriptions.put(student.username(), new Subscription(student.username(),
+                teacher.username(), language, free, price));
+        student.setTeacherUsername(teacher.username());
+        student.setTrack(language);
+        return null;
+    }
+
+    /** Cancels the student's active subscription. */
+    public String unsubscribe(String studentUsername) {
+        UserAccount student = user(studentUsername);
+        if (student == null) {
+            return "Étudiant introuvable.";
+        }
+        if (subscriptions.remove(student.username()) == null) {
+            return "Aucun abonnement actif.";
+        }
+        student.setTeacherUsername(null);
+        return null;
+    }
+
+    /** Updates the free/paid offer shown to students. */
+    public String updateSubscriptionOffer(String teacherUsername, boolean free,
+                                          String priceText) {
+        UserAccount teacher = user(teacherUsername);
+        if (teacher == null || teacher.role() != Role.TEACHER) {
+            return "Enseignant introuvable.";
+        }
+        int price = 0;
+        if (!free) {
+            String cleaned = priceText == null ? ""
+                    : priceText.trim().replace(" ", "").replace(",", ".");
+            if (cleaned.isEmpty()) {
+                return "Indiquez le prix de l'abonnement.";
+            }
+            try {
+                double value = Double.parseDouble(cleaned);
+                if (value <= 0) {
+                    return "Le prix doit être supérieur à 0 DA.";
+                }
+                if (value > 1_000_000) {
+                    return "Le prix ne peut pas dépasser 1 000 000 DA.";
+                }
+                price = (int) Math.round(value);
+            } catch (NumberFormatException exception) {
+                return "Prix invalide. Utilisez un nombre en dinars algériens.";
+            }
+        }
+        teacher.setFreeSubscription(free);
+        teacher.setSubscriptionPrice(price);
+        return null;
+    }
+
+    private static boolean sameUsername(String first, String second) {
+        return first != null && first.equalsIgnoreCase(second == null ? "" : second);
     }
 
     /* --------------------------------------------------------------- courses */
@@ -616,5 +720,16 @@ public final class AppState {
         // levels 2 and 3 stay locked until the student succeeds in a level test.
         StudentProgress etudiant = progress("etudiant");
         StudentProgress amine01 = progress("amine01");
+    }
+
+    private void seedSubscriptions() {
+        UserAccount student = user("amine01");
+        UserAccount teacher = user("sara02");
+        if (student != null && teacher != null) {
+            subscriptions.put(student.username(), new Subscription(student.username(),
+                    teacher.username(), "python", teacher.freeSubscription(),
+                    teacher.freeSubscription() ? 0 : teacher.subscriptionPrice()));
+            student.setTeacherUsername(teacher.username());
+        }
     }
 }

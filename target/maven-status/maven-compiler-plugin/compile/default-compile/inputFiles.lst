@@ -30,9 +30,11 @@ C:\Users\bader\Desktop\CodeLearn\src\model\StudentOverview.java
 C:\Users\bader\Desktop\CodeLearn\src\model\StudentProgress.java
 C:\Users\bader\Desktop\CodeLearn\src\model\StudentSummary.java
 C:\Users\bader\Desktop\CodeLearn\src\model\StudentTexts.java
+C:\Users\bader\Desktop\CodeLearn\src\model\Subscription.java
 C:\Users\bader\Desktop\CodeLearn\src\model\SystemStatus.java
 C:\Users\bader\Desktop\CodeLearn\src\model\TeacherAccount.java
 C:\Users\bader\Desktop\CodeLearn\src\model\TeacherModel.java
+C:\Users\bader\Desktop\CodeLearn\src\model\TeacherProfileInfo.java
 C:\Users\bader\Desktop\CodeLearn\src\model\TeacherQuestion.java
 C:\Users\bader\Desktop\CodeLearn\src\model\TeacherSummary.java
 C:\Users\bader\Desktop\CodeLearn\src\model\TestQuestion.java
@@ -46,6 +48,7 @@ C:\Users\bader\Desktop\CodeLearn\src\view\components\Icons.java
 C:\Users\bader\Desktop\CodeLearn\src\view\components\Theme.java
 C:\Users\bader\Desktop\CodeLearn\src\view\components\TopBar.java
 C:\Users\bader\Desktop\CodeLearn\src\view\components\Ui.java
+C:\Users\bader\Desktop\CodeLearn\src\view\LandingView.java
 C:\Users\bader\Desktop\CodeLearn\src\view\LanguageView.java
 C:\Users\bader\Desktop\CodeLearn\src\view\LoginView.java
 C:\Users\bader\Desktop\CodeLearn\src\view\SignUpView.java

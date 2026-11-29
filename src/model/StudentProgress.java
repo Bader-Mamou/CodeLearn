@@ -16,10 +16,18 @@ public final class StudentProgress {
     /** Minimum score required to pass a level test. */
     public static final int PASS_THRESHOLD = 60;
 
+    /** Maximum number of hearts a student has. */
+    public static final int MAX_HEARTS = 3;
+
+    /** Time a lost heart needs to come back. */
+    public static final long HEART_REFILL_MS = 8L * 60 * 60 * 1000;
+
     private final Set<String> completedCourses = new LinkedHashSet<>();
     private final Set<String> completedExercises = new LinkedHashSet<>();
     private final Map<Integer, Integer> bestTestScores = new LinkedHashMap<>();
     private final List<ActivityInfo> activities = new ArrayList<>();
+    private int hearts = MAX_HEARTS;
+    private long lastHeartLossAt = 0L;
 
     public Set<String> completedCourses() {
         return completedCourses;
@@ -47,6 +55,40 @@ public final class StudentProgress {
 
     public List<ActivityInfo> activities() {
         return activities;
+    }
+
+    /** Hearts still available: lost hearts come back after {@link #HEART_REFILL_MS}. */
+    public int hearts() {
+        long elapsed = System.currentTimeMillis() - lastHeartLossAt;
+        int regained = (int) Math.floor(elapsed / HEART_REFILL_MS);
+        return Math.max(0, Math.min(MAX_HEARTS, hearts + regained));
+    }
+
+    /** Maximum hearts a student can have. */
+    public int maxHearts() {
+        return MAX_HEARTS;
+    }
+
+    /** Time in milliseconds before a lost heart comes back. */
+    public long heartRefillMs() {
+        return HEART_REFILL_MS;
+    }
+
+    /** Consumes one heart; returns the heart count available afterwards. */
+    public int loseHeart() {
+        hearts = Math.max(0, hearts - 1);
+        lastHeartLossAt = System.currentTimeMillis();
+        return hearts();
+    }
+
+    /** Milliseconds left before the next lost heart comes back. */
+    public long heartsRemainingMs() {
+        if (hearts() >= MAX_HEARTS) {
+            return 0L;
+        }
+        long nextRefill = lastHeartLossAt + HEART_REFILL_MS;
+        long remaining = nextRefill - System.currentTimeMillis();
+        return Math.max(0L, remaining);
     }
 
     public boolean completeCourse(String key, ActivityInfo activity) {

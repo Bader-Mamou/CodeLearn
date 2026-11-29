@@ -70,15 +70,31 @@ public final class TeacherModel {
             }
             success = success / students.size();
         }
-        UserAccount account = state.user(session.username());
-        String name = account == null ? session.displayName() : account.name();
-        return new TeacherSummary(name,
+        TeacherProfileInfo profile = profile();
+        return new TeacherSummary(profile.name(),
                 List.of(
                         new StatInfo("Étudiants", String.valueOf(students.size()), Tone.PURPLE),
                         new StatInfo("Cours", String.valueOf(courses.size()), Tone.GREEN),
                         new StatInfo("Langages", String.valueOf(languages().size()), Tone.AMBER),
+                        new StatInfo("Abonnement", profile.subscriptionLabel(), Tone.AMBER),
                         new StatInfo("Taux de r\u00e9ussite", success + "%", Tone.PURPLE)),
                 activities(), languageInfos(), courses, students);
+    }
+
+    /** Data shown on the teacher profile page. */
+    public TeacherProfileInfo profile() {
+        UserAccount user = state.user(session.username());
+        String name = user == null ? session.displayName() : user.name();
+        List<String> languages = user == null ? List.of() : user.languages();
+        boolean free = user == null || user.freeSubscription();
+        int price = user == null ? 0 : user.subscriptionPrice();
+        return new TeacherProfileInfo(name, session.username(), languages, free, price,
+                state.subscriptionsFor(session.username()).size());
+    }
+
+    /** Updates the offer displayed to students before they subscribe. */
+    public String updateSubscriptionOffer(boolean free, String price) {
+        return state.updateSubscriptionOffer(session.username(), free, price);
     }
 
     public List<CourseItem> courses() {
@@ -162,7 +178,8 @@ public final class TeacherModel {
     public List<StudentOverview> students() {
         List<StudentOverview> result = new ArrayList<>();
         for (UserAccount user : state.students()) {
-            if (!languages().contains(user.track())) {
+            Subscription subscription = mySubscription(user);
+            if (subscription == null) {
                 continue;
             }
             StudentProgress progress = state.progress(user.username());
@@ -171,16 +188,27 @@ public final class TeacherModel {
                     ? "\u2014"
                     : activities.get(0).title();
             result.add(new StudentOverview(user.name(), user.username(),
-                    ProgrammingLanguages.label(user.track()), progress.percent(), last));
+                    ProgrammingLanguages.label(subscription.language()),
+                    progress.percent(), last));
         }
         result.sort(Comparator.comparing(StudentOverview::name));
         return result;
     }
 
+    /** The student's subscription when it belongs to the logged-in teacher. */
+    private Subscription mySubscription(UserAccount user) {
+        Subscription subscription = state.subscription(user.username());
+        if (subscription == null
+                || !subscription.teacherUsername().equalsIgnoreCase(session.username())) {
+            return null;
+        }
+        return subscription;
+    }
+
     private List<ActivityInfo> activities() {
         List<ActivityInfo> result = new ArrayList<>();
         for (UserAccount user : state.students()) {
-            if (!languages().contains(user.track())) {
+            if (mySubscription(user) == null) {
                 continue;
             }
             for (ActivityInfo activity : state.progress(user.username()).activities()) {

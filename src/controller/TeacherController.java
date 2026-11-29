@@ -40,6 +40,9 @@ public final class TeacherController implements TeacherView.Listener {
             case "Tests":
                 view.showEvaluations(model.questions(), model.languageInfos());
                 break;
+            case "Mon profil":
+                view.showProfile(model.profile());
+                break;
             case "Suivi des apprenants":
                 view.showStudents(model.students());
                 break;
@@ -92,7 +95,7 @@ public final class TeacherController implements TeacherView.Listener {
             return;
         }
         view.showInfo(questionIndex < 0 ? "Question cr\u00e9\u00e9e." : "Question mise \u00e0 jour.");
-        onNavigate("\u00c9valuations");
+        onNavigate("Tests");
     }
 
     @Override
@@ -103,7 +106,7 @@ public final class TeacherController implements TeacherView.Listener {
             return;
         }
         view.showInfo("Question supprim\u00e9e.");
-        onNavigate("\u00c9valuations");
+        onNavigate("Tests");
     }
 
     @Override
@@ -129,5 +132,17 @@ public final class TeacherController implements TeacherView.Listener {
         }
         view.showInfo("Exercice supprim\u00e9.");
         onNavigate("Exercices");
+    }
+
+    @Override
+    public void onSaveSubscriptionOffer(boolean free, String price) {
+        String error = model.updateSubscriptionOffer(free, price);
+        if (error != null) {
+            view.showInfo(error);
+            return;
+        }
+        view.showInfo(free ? "Abonnement gratuit activ\u00e9."
+                : "Abonnement payant mis \u00e0 jour.");
+        onNavigate("Mon profil");
     }
 }

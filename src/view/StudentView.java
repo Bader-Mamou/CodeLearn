@@ -27,9 +27,13 @@ import model.LanguageInfo;
 import model.LevelInfo;
 import model.LevelTestInfo;
 import model.ProfileInfo;
+import model.ProgrammingLanguages;
 import model.ProgressInfo;
+import model.Subscription;
+import model.TeacherAccount;
 import model.StreakDay;
 import model.StreakInfo;
+import model.StudentProgress;
 import model.StudentSummary;
 import model.StudentTexts;
 import model.TestQuestion;
@@ -67,6 +71,10 @@ public class StudentView extends BorderPane {
         void onSubmitTest(int level, List<Integer> selectedOptions);
 
         void onSaveProfile(String name, String language, String track);
+
+        void onSubscribe(String teacherUsername, String languageCode);
+
+        void onUnsubscribe();
     }
 
     private final TopBar topBar;
@@ -106,7 +114,7 @@ public class StudentView extends BorderPane {
     }
 
     /* ================================================================ HOME */
-    public void showHome(StudentSummary summary) {
+    public void showHome(StudentSummary summary, boolean subscribed) {
         Label greeting = Ui.label(summary.greeting(), "title-xl");
         greeting.setWrapText(true);
         Label subtitle = Ui.label(summary.subtitle(), "muted");
@@ -114,21 +122,14 @@ public class StudentView extends BorderPane {
 
         Label levelBadge = Ui.badge("Niveau actuel · " + summary.currentLevel(), "badge-wheat");
         levelBadge.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
-        StackPane ring = Ui.ring(summary.globalProgress(), 82);
-        HBox identity = Ui.hbox(14, levelBadge, ring);
+        ProgressBar bar = Ui.progress(summary.globalProgress());
+        Ui.fillWidth(bar);
+        HBox identity = Ui.hbox(14, levelBadge, bar);
+        topBar.setHearts(summary.hearts(), summary.heartsRemainingMs());
 
         HBox header = Ui.hbox(18, Ui.vbox(4, greeting, subtitle), Ui.grow(), identity);
 
         VBox hero = hero(summary);
-
-        HBox stats = Ui.hbox(14);
-        List<String> statIcons = List.of("chart", "check", "clock");
-        for (int i = 0; i < summary.stats().size(); i++) {
-            HBox card = Ui.statCard(summary.stats().get(i),
-                    statIcons.get(Math.min(i, statIcons.size() - 1)));
-            HBox.setHgrow(card, Priority.ALWAYS);
-            stats.getChildren().add(card);
-        }
 
         VBox pathTitle = Ui.sectionTitle(texts.sectionTitle(), texts.seeAll(),
                 () -> requestNavigate("Mes cours"));
@@ -161,8 +162,18 @@ public class StudentView extends BorderPane {
         streak.setPrefWidth(320);
 
         VBox page = Ui.page(null, null, null,
-                header, hero, stats, pathTitle, levels, bottom);
+                header, hero, pathTitle, levels, bottom);
         page.setSpacing(18);
+        if (!subscribed) {
+            VBox notice = Ui.card(
+                    Ui.hbox(10, Icons.icon("lock", 17, "#52683F"),
+                            Ui.label("Abonnement requis", "title-sm")),
+                    Ui.wrapped(Ui.label("Abonnez-vous à un enseignant depuis « Mon profil » "
+                            + "pour débloquer les cours, exercices et tests.", "body")),
+                    Ui.primary("Choisir un enseignant", "star",
+                            () -> requestNavigate("Mon profil")));
+            page.getChildren().add(1, notice);
+        }
         setPage(page);
     }
 
@@ -273,7 +284,7 @@ public class StudentView extends BorderPane {
     }
 
     /* ============================================================= COURSES */
-    public void showCourses(List<CourseInfo> courses) {
+    public void showCourses(List<CourseInfo> courses, int currentLevel) {
         VBox list = Ui.vbox(12);
         if (courses.isEmpty()) {
             list.getChildren().add(Ui.card(Ui.empty("Aucun cours n'est disponible pour "
@@ -285,8 +296,13 @@ public class StudentView extends BorderPane {
             desc.setWrapText(true);
             VBox texts = Ui.vbox(4, title, desc);
 
-            Button open = Ui.secondary("Ouvrir", "arrow-right",
-                    () -> openCourse(course));
+            Button open = course.level() > currentLevel
+                    ? Ui.secondary("Verrouillé", "lock", () -> {
+                    })
+                    : Ui.secondary("Ouvrir", "arrow-right", () -> openCourse(course));
+            if (course.level() > currentLevel) {
+                open.setDisable(true);
+            }
             open.getStyleClass().add("small-button");
 
             HBox row = Ui.hbox(14, texts, Ui.grow(),
@@ -337,7 +353,7 @@ public class StudentView extends BorderPane {
     }
 
     /* ========================================================== EXERCISES */
-    public void showExercises(List<ExerciseInfo> exercises) {
+    public void showExercises(List<ExerciseInfo> exercises, int currentLevel) {
         VBox list = Ui.vbox(12);
         if (exercises.isEmpty()) {
             list.getChildren().add(Ui.card(Ui.empty("Aucun exercice n'est disponible pour "
@@ -348,8 +364,13 @@ public class StudentView extends BorderPane {
             Label desc = Ui.label(exercise.description(), "muted");
             desc.setWrapText(true);
             VBox texts = Ui.vbox(4, title, desc);
-            Button open = Ui.secondary("Ouvrir", "arrow-right",
-                    () -> openExercise(exercise));
+            Button open = exercise.level() > currentLevel
+                    ? Ui.secondary("Verrouillé", "lock", () -> {
+                    })
+                    : Ui.secondary("Ouvrir", "arrow-right", () -> openExercise(exercise));
+            if (exercise.level() > currentLevel) {
+                open.setDisable(true);
+            }
             open.getStyleClass().add("small-button");
 
             HBox row = Ui.hbox(14, texts, Ui.grow(),
@@ -568,19 +589,18 @@ public class StudentView extends BorderPane {
     }
 
     /* ============================================================ PROGRESS */
-    public void showProgress(ProgressInfo progress) {
-        StackPane ring = Ui.ring(progress.percent(), 150);
+    public void showProgress(ProgressInfo progress, List<LevelInfo> levels) {
         Label note = Ui.label(progress.note(), "body");
         note.setWrapText(true);
 
         ProgressBar bar = Ui.progress(progress.percent());
         Ui.fillWidth(bar);
         VBox summary = Ui.card(
-                Ui.hbox(24, ring, Ui.vbox(8,
+                Ui.vbox(8,
                         Ui.label("Progression globale", "eyebrow"),
                         Ui.label(progress.label(), "title-xl"),
                         note,
-                        bar)));
+                        bar));
 
         VBox tips = Ui.card(
                 Ui.hbox(10, Icons.icon("star", 18, "#D8B36A"),
@@ -589,10 +609,14 @@ public class StudentView extends BorderPane {
                 Ui.label("• Réussissez les exercices pour consolider vos acquis.", "body"),
                 Ui.label("• Passez les tests pour valider chaque niveau.", "body"));
 
-        HBox content = Ui.hbox(16, summary, tips);
-        HBox.setHgrow(summary, Priority.ALWAYS);
-        summary.setMaxWidth(Double.MAX_VALUE);
+        HBox levelsRow = Ui.hbox(14);
+        for (LevelInfo level : levels) {
+            VBox card = levelCard(level);
+            HBox.setHgrow(card, Priority.ALWAYS);
+            levelsRow.getChildren().add(card);
+        }
 
+        VBox content = Ui.vbox(16, summary, tips, levelsRow);
         setPage(Ui.page("Ma progression",
                 "Un aperçu clair de votre avancement dans le parcours " + trackLabel + ".",
                 null, content));
@@ -600,7 +624,8 @@ public class StudentView extends BorderPane {
 
     /* ============================================================= PROFILE */
     public void showProfile(ProfileInfo profile, List<LanguageInfo> languages,
-                            List<LanguageInfo> tracks) {
+                            List<LanguageInfo> tracks, List<TeacherAccount> teachers,
+                            Subscription subscription) {
         TextField name = new TextField(profile.name());
         name.getStyleClass().add("field");
 
@@ -633,6 +658,8 @@ public class StudentView extends BorderPane {
                 Ui.formField("LANGAGE DE PROGRAMMATION", track),
                 save);
 
+        VBox teacherCard = subscriptionCard(profile, teachers, subscription);
+
         VBox identity = Ui.card(
                 Ui.label("Votre profil", "title-sm"),
                 Ui.divider(),
@@ -644,13 +671,172 @@ public class StudentView extends BorderPane {
         identity.setMinWidth(300);
         identity.setPrefWidth(320);
 
-        HBox content = Ui.hbox(18, form, identity);
-        HBox.setHgrow(form, Priority.ALWAYS);
-        form.setMaxWidth(Double.MAX_VALUE);
+        VBox left = Ui.vbox(16, form, teacherCard);
+        left.setMaxWidth(Double.MAX_VALUE);
+
+        HBox content = Ui.hbox(18, left, identity);
+        HBox.setHgrow(left, Priority.ALWAYS);
 
         setPage(Ui.page("Mon profil",
                 "Personnalisez votre compte et votre parcours d'apprentissage.",
                 null, content));
+    }
+
+    /**
+     * Subscription block: the student picks a teacher and a language taught by
+     * that teacher, then subscribes. Courses, exercises and tests stay hidden
+     * until the subscription is active.
+     */
+    private VBox subscriptionCard(ProfileInfo profile, List<TeacherAccount> teachers,
+                                  Subscription subscription) {
+        HBox header = Ui.hbox(10, Icons.icon("star", 17, "#52683F"),
+                Ui.label("Mon abonnement", "title-sm"), Ui.grow());
+        header.getChildren().add(subscription == null
+                ? Ui.badge("Aucun abonnement", "badge-muted")
+                : Ui.badge("Actif", "badge-prairie"));
+        VBox card = Ui.card(header, Ui.divider());
+
+        if (subscription != null) {
+            card.getChildren().addAll(
+                    infoRow("Enseignant", teacherName(teachers, subscription.teacherUsername())),
+                    infoRow("Langage", ProgrammingLanguages.label(subscription.language())),
+                    infoRow("Tarif", subscription.priceLabel()),
+                    Ui.banner("Votre abonnement est actif : les cours, exercices et tests de "
+                            + "votre enseignant sont accessibles.", true));
+            Button cancel = Ui.danger("Résilier l'abonnement", "trash", () -> {
+                if (listener != null) {
+                    listener.onUnsubscribe();
+                }
+            });
+            cancel.setMaxWidth(Double.MAX_VALUE);
+            card.getChildren().add(cancel);
+        } else {
+            card.getChildren().add(Ui.wrapped(Ui.label(
+                    "Les cours, exercices et tests sont réservés aux étudiants abonnés.",
+                    "muted")));
+        }
+
+        card.getChildren().addAll(Ui.divider(),
+                Ui.label(subscription == null ? "Choisir un enseignant"
+                        : "Changer d'enseignant", "title-sm"));
+
+        if (teachers == null || teachers.isEmpty()) {
+            card.getChildren().add(Ui.empty("Aucun enseignant n'est disponible pour le moment."));
+            return card;
+        }
+
+        ComboBox<TeacherAccount> teacher = new ComboBox<>();
+        teacher.getItems().setAll(teachers);
+        teacher.setConverter(new StringConverter<TeacherAccount>() {
+            @Override
+            public String toString(TeacherAccount item) {
+                return item == null ? ""
+                        : item.name() + " · " + languageLabels(item.languages())
+                                + " · " + item.subscriptionLabel();
+            }
+
+            @Override
+            public TeacherAccount fromString(String text) {
+                return null;
+            }
+        });
+        teacher.getStyleClass().add("field");
+
+        ComboBox<LanguageInfo> language = languageCombo(List.of());
+        language.getStyleClass().add("field");
+
+        Runnable fillLanguages = () -> {
+            TeacherAccount selected = teacher.getValue();
+            List<LanguageInfo> options = new ArrayList<>();
+            if (selected != null) {
+                for (String code : selected.languages()) {
+                    LanguageInfo info = ProgrammingLanguages.find(code);
+                    if (info != null) {
+                        options.add(info);
+                    }
+                }
+            }
+            language.getItems().setAll(options);
+            LanguageInfo preferred = null;
+            for (LanguageInfo info : options) {
+                if (info.code().equals(profile.track())) {
+                    preferred = info;
+                }
+            }
+            language.setValue(preferred != null ? preferred
+                    : options.isEmpty() ? null : options.get(0));
+        };
+
+        teacher.valueProperty().addListener((observable, oldValue, newValue) -> fillLanguages.run());
+        TeacherAccount initial = teachers.get(0);
+        if (subscription != null) {
+            for (TeacherAccount item : teachers) {
+                if (item.username().equalsIgnoreCase(subscription.teacherUsername())) {
+                    initial = item;
+                }
+            }
+        }
+        teacher.setValue(initial);
+        fillLanguages.run();
+
+        Button subscribe = Ui.primary("S'abonner", "check", () -> {
+            TeacherAccount selected = teacher.getValue();
+            LanguageInfo selectedLanguage = language.getValue();
+            if (selected == null || selectedLanguage == null) {
+                showInfo("Choisissez un enseignant et un langage.");
+                return;
+            }
+            if (!selected.free() && !Alerts.confirm(this, "Confirmer l'abonnement",
+                    "S'abonner à " + selected.name() + " pour "
+                            + selected.subscriptionLabel() + " ?")) {
+                return;
+            }
+            if (listener != null) {
+                listener.onSubscribe(selected.username(), selectedLanguage.code());
+            }
+        });
+        subscribe.setMaxWidth(Double.MAX_VALUE);
+
+        card.getChildren().addAll(
+                Ui.formField("ENSEIGNANT", teacher),
+                Ui.formField("LANGAGE", language),
+                subscribe);
+        return card;
+    }
+
+    /** Page shown instead of courses, exercises or tests without a subscription. */
+    public void showSubscriptionRequired(String page) {
+        VBox card = Ui.card(
+                Ui.hbox(10, Icons.icon("lock", 17, "#52683F"),
+                        Ui.label("Abonnement requis", "title-sm")),
+                Ui.divider(),
+                Ui.wrapped(Ui.label("Pour accéder à « " + page + " », vous devez d'abord "
+                        + "vous abonner à un enseignant.", "body")),
+                Ui.wrapped(Ui.label("Rendez-vous dans « Mon profil » pour choisir un "
+                        + "enseignant et activer votre abonnement.", "muted")),
+                Ui.primary("Choisir un enseignant", "star",
+                        () -> requestNavigate("Mon profil")));
+        setPage(Ui.page(page, "Cette section est réservée aux étudiants abonnés.",
+                null, card));
+    }
+
+    private String teacherName(List<TeacherAccount> teachers, String username) {
+        if (teachers != null) {
+            for (TeacherAccount teacher : teachers) {
+                if (teacher.username().equalsIgnoreCase(username == null ? "" : username)) {
+                    return teacher.name();
+                }
+            }
+        }
+        return username == null || username.isBlank() ? "—" : username;
+    }
+
+    private String languageLabels(List<String> codes) {
+        List<String> labels = new ArrayList<>();
+        for (String code : codes) {
+            labels.add(ProgrammingLanguages.label(code));
+        }
+        return String.join(", ", labels);
     }
 
     private HBox infoRow(String label, String value) {
@@ -722,6 +908,11 @@ public class StudentView extends BorderPane {
 
     public void showInfo(String message) {
         Alerts.info(this, message);
+    }
+
+    /** Refreshes the hearts displayed in the top bar. */
+    public void refreshHearts(int available, long remainingMs) {
+        topBar.setHearts(available, remainingMs);
     }
 
     private void setPage(Node page) {

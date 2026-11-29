@@ -1,4 +1,5 @@
 controller\ApplicationController.class
+view\LandingView.class
 model\TeacherAccount.class
 model\CourseItem.class
 view\LanguageView.class
@@ -7,6 +8,7 @@ model\StudentOverview.class
 model\TeacherSummary.class
 controller\LoginController$Listener.class
 model\StudentTexts.class
+view\StudentView$2.class
 model\AdminModel.class
 model\StreakDay.class
 view\TeacherView$3.class
@@ -36,6 +38,7 @@ model\StatInfo.class
 view\LoginView.class
 model\UserInfo.class
 model\TeacherQuestion.class
+model\Subscription.class
 model\LevelTestInfo.class
 model\RoleInfo.class
 model\LoginModel.class
@@ -53,6 +56,7 @@ controller\LoginController.class
 model\Role.class
 model\TestQuestion.class
 view\TeacherView$1.class
+model\TeacherProfileInfo.class
 view\components\Theme.class
 view\SignUpView$Listener.class
 model\UserAccount.class
@@ -68,4 +72,5 @@ model\ActivityInfo.class
 model\ProgressInfo.class
 model\ProgrammingLanguages.class
 view\components\TopBar.class
+view\LandingView$Listener.class
 model\ExerciseItem.class
