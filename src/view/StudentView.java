@@ -13,12 +13,16 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.scene.text.Text;
 import javafx.util.StringConverter;
 import model.ActivityInfo;
 import model.CourseInfo;
@@ -103,6 +107,7 @@ public class StudentView extends BorderPane {
                 new String[]{"home", "book", "code", "check", "chart", "user"},
                 texts.brandTagline(), this::requestNavigate, this::requestLogout);
         setTop(topBar);
+        getChildren().add(0, Ui.codeDecorations());
     }
 
     public void setListener(Listener listener) {
@@ -141,7 +146,7 @@ public class StudentView extends BorderPane {
         }
 
         VBox activities = Ui.card(
-                Ui.hbox(10, Icons.icon("activity", 17, "#52683F"),
+                Ui.hbox(10, Icons.icon("activity", 17, "#4A7C59"),
                         Ui.label(texts.activitiesTitle(), "title-sm")),
                 Ui.divider());
         if (summary.activities().isEmpty()) {
@@ -164,9 +169,10 @@ public class StudentView extends BorderPane {
         VBox page = Ui.page(null, null, null,
                 header, hero, pathTitle, levels, bottom);
         page.setSpacing(18);
+        page.setPadding(new Insets(0, 34, 34, 34));
         if (!subscribed) {
             VBox notice = Ui.card(
-                    Ui.hbox(10, Icons.icon("lock", 17, "#52683F"),
+                    Ui.hbox(10, Icons.icon("lock", 17, "#4A7C59"),
                             Ui.label("Abonnement requis", "title-sm")),
                     Ui.wrapped(Ui.label("Abonnez-vous à un enseignant depuis « Mon profil » "
                             + "pour débloquer les cours, exercices et tests.", "body")),
@@ -206,7 +212,24 @@ public class StudentView extends BorderPane {
         code.setPrefWidth(330);
         code.setMaxHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
 
-        HBox hero = Ui.hbox(26, left, Ui.grow(), code);
+        HBox content = Ui.hbox(26, left, Ui.grow(), code);
+        content.setAlignment(Pos.CENTER_LEFT);
+
+        Pane decorations = new Pane();
+        decorations.setPickOnBounds(false);
+        decorations.setMouseTransparent(true);
+        Text d1 = decorText("{ }", 0.07);
+        d1.setLayoutX(30); d1.setLayoutY(60);
+        d1.setRotate(-8);
+        Text d2 = decorText("</>", 0.06);
+        d2.setLayoutX(700); d2.setLayoutY(40);
+        d2.setRotate(6);
+        Text d3 = decorText(";", 0.08);
+        d3.setLayoutX(760); d3.setLayoutY(180);
+        d3.setRotate(12);
+        decorations.getChildren().addAll(d1, d2, d3);
+
+        StackPane hero = new StackPane(decorations, content);
         hero.getStyleClass().add("hero");
         hero.setAlignment(Pos.CENTER_LEFT);
         return new VBox(hero);
@@ -235,7 +258,7 @@ public class StudentView extends BorderPane {
                     () -> requestNavigate("Mes cours"));
             ((Button) action).setMaxWidth(Double.MAX_VALUE);
         } else {
-            HBox locked = Ui.hbox(7, Icons.icon("lock", 14, "#7A6A5C"),
+            HBox locked = Ui.hbox(7, Icons.icon("lock", 14, "#6E5F53"),
                     Ui.label(texts.locked(), "muted"));
             locked.setStyle("-fx-background-color: -sand-soft; -fx-background-radius: 10; -fx-padding: 9 12;");
             locked.setMaxWidth(Double.MAX_VALUE);
@@ -247,6 +270,13 @@ public class StudentView extends BorderPane {
         card.setMaxWidth(Double.MAX_VALUE);
         card.setMinHeight(200);
         return card;
+    }
+
+    private Text decorText(String symbol, double opacity) {
+        Text t = new Text(symbol);
+        t.setFill(Color.rgb(255, 255, 255, opacity));
+        t.setFont(Font.font("Consolas", FontWeight.BOLD, 96));
+        return t;
     }
 
     private VBox streakCard(StreakInfo streak) {
@@ -263,7 +293,7 @@ public class StudentView extends BorderPane {
             Circle circle = new Circle(15, fill);
             Label letter = Ui.label(day.label(), "body");
             letter.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: "
-                    + (day.completed() ? "#FCFAF5" : "#3A2E27") + ";");
+                    + (day.completed() ? "#FFFFFF" : "#2C2420") + ";");
             StackPane marker = new StackPane(circle, letter);
             VBox item = Ui.vbox(5, marker, Ui.label(day.label(), "muted-soft"));
             item.setAlignment(Pos.CENTER);
@@ -277,7 +307,7 @@ public class StudentView extends BorderPane {
         record.setStyle("-fx-font-size: 10px;");
 
         VBox card = Ui.vbox(10,
-                Ui.hbox(8, Icons.icon("flame", 17, "#D8B36A"), title),
+                Ui.hbox(8, Icons.icon("flame", 17, "#E5A93C"), title),
                 days, message, Ui.divider(), week, record);
         card.getStyleClass().add("card-wheat");
         return card;
@@ -437,7 +467,7 @@ public class StudentView extends BorderPane {
 
         VBox card = Ui.vbox(14,
                 Ui.hbox(12, Icons.icon(result.correct() ? "check" : "code", 26,
-                                result.correct() ? "#8AA66B" : "#D8B36A"), title),
+                                result.correct() ? "#7CB66A" : "#E5A93C"), title),
                 message,
                 result.correct()
                         ? Ui.banner("Votre progression a été mise à jour.", true)
@@ -570,7 +600,7 @@ public class StudentView extends BorderPane {
 
         Label score = Ui.label(result.score() + "%", "value-xl");
         score.setStyle("-fx-font-size: 44px; -fx-text-fill: "
-                + (result.correct() ? "#52683F" : "#D8B36A") + ";");
+                + (result.correct() ? "#4A7C59" : "#E5A93C") + ";");
         Label title = Ui.label(result.correct() ? "Test réussi !" : "Test échoué",
                 "title-xl");
         Label message = Ui.label(result.message(), "body");
@@ -603,7 +633,7 @@ public class StudentView extends BorderPane {
                         bar));
 
         VBox tips = Ui.card(
-                Ui.hbox(10, Icons.icon("star", 18, "#D8B36A"),
+                Ui.hbox(10, Icons.icon("star", 18, "#E5A93C"),
                         Ui.label("Comment progresser ?", "title-sm")),
                 Ui.label("• Terminez les cours pour gagner de la progression.", "body"),
                 Ui.label("• Réussissez les exercices pour consolider vos acquis.", "body"),
@@ -689,7 +719,7 @@ public class StudentView extends BorderPane {
      */
     private VBox subscriptionCard(ProfileInfo profile, List<TeacherAccount> teachers,
                                   Subscription subscription) {
-        HBox header = Ui.hbox(10, Icons.icon("star", 17, "#52683F"),
+        HBox header = Ui.hbox(10, Icons.icon("star", 17, "#4A7C59"),
                 Ui.label("Mon abonnement", "title-sm"), Ui.grow());
         header.getChildren().add(subscription == null
                 ? Ui.badge("Aucun abonnement", "badge-muted")
@@ -807,7 +837,7 @@ public class StudentView extends BorderPane {
     /** Page shown instead of courses, exercises or tests without a subscription. */
     public void showSubscriptionRequired(String page) {
         VBox card = Ui.card(
-                Ui.hbox(10, Icons.icon("lock", 17, "#52683F"),
+                Ui.hbox(10, Icons.icon("lock", 17, "#4A7C59"),
                         Ui.label("Abonnement requis", "title-sm")),
                 Ui.divider(),
                 Ui.wrapped(Ui.label("Pour accéder à « " + page + " », vous devez d'abord "

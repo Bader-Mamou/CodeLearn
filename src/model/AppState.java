@@ -18,6 +18,8 @@ public final class AppState {
     private final Map<String, List<TestQuestion>> questions = new HashMap<>();
     private final Map<String, StudentProgress> progress = new HashMap<>();
     private final Map<String, Subscription> subscriptions = new HashMap<>();
+    private final Map<String, String> levelDescriptions = new HashMap<>();
+    private final Map<String, Integer> levelThresholds = new HashMap<>();
 
     private Session session;
 
@@ -546,6 +548,37 @@ public final class AppState {
 
     public StudentProgress progress(String username) {
         return progress.computeIfAbsent(username, key -> new StudentProgress());
+    }
+
+    /* -------------------------------------------------------- level settings */
+
+    public String levelDescription(String track, int level, String fallback) {
+        String custom = levelDescriptions.get(levelKey(track, level));
+        return custom == null || custom.isBlank() ? fallback : custom;
+    }
+
+    public int levelThreshold(String track, int level) {
+        return levelThresholds.getOrDefault(levelKey(track, level), StudentProgress.PASS_THRESHOLD);
+    }
+
+    public String updateLevelSettings(String track, int level, String description, int passThreshold) {
+        if (level < 1 || level > 3) {
+            return "Le niveau doit \u00eatre compris entre 1 et 3.";
+        }
+        if (description == null || description.isBlank()) {
+            return "La description du niveau est obligatoire.";
+        }
+        if (passThreshold < 10 || passThreshold > 100) {
+            return "Le seuil de r\u00e9ussite doit \u00eatre compris entre 10 % et 100 %.";
+        }
+        String key = levelKey(track, level);
+        levelDescriptions.put(key, description.trim());
+        levelThresholds.put(key, passThreshold);
+        return null;
+    }
+
+    private String levelKey(String track, int level) {
+        return (track == null ? "" : track.toLowerCase()) + ":" + level;
     }
 
     /* ----------------------------------------------------------------- seeds */

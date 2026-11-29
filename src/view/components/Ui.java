@@ -8,6 +8,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -17,6 +18,9 @@ import javafx.scene.shape.Arc;
 import javafx.scene.shape.ArcType;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.StrokeLineCap;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.scene.text.Text;
 import model.ActivityInfo;
 import model.StatInfo;
 import model.Tone;
@@ -114,7 +118,7 @@ public final class Ui {
     public static Button primary(String text, String icon, Runnable action) {
         Button button = button(text, "primary-button");
         if (icon != null) {
-            button.setGraphic(Icons.icon(icon, 16, "#FCFAF5"));
+            button.setGraphic(Icons.icon(icon, 16, "#FFFFFF"));
             button.setGraphicTextGap(9);
         }
         button.setOnAction(e -> action.run());
@@ -124,7 +128,7 @@ public final class Ui {
     public static Button secondary(String text, String icon, Runnable action) {
         Button button = button(text, "secondary-button");
         if (icon != null) {
-            button.setGraphic(Icons.icon(icon, 15, "#52683F"));
+            button.setGraphic(Icons.icon(icon, 15, "#4A7C59"));
             button.setGraphicTextGap(8);
         }
         button.setOnAction(e -> action.run());
@@ -140,7 +144,7 @@ public final class Ui {
     public static Button danger(String text, String icon, Runnable action) {
         Button button = button(text, "danger-button");
         if (icon != null) {
-            button.setGraphic(Icons.icon(icon, 15, "#3A2E27"));
+            button.setGraphic(Icons.icon(icon, 15, "#2C2420"));
             button.setGraphicTextGap(7);
         }
         button.setOnAction(e -> action.run());
@@ -155,7 +159,7 @@ public final class Ui {
 
     public static Button iconButton(String icon, String tooltip, Runnable action) {
         Button button = button("", "icon-button");
-        button.setGraphic(Icons.icon(icon, 17, "#3A2E27"));
+        button.setGraphic(Icons.icon(icon, 17, "#2C2420"));
         button.setTooltip(new javafx.scene.control.Tooltip(tooltip));
         button.setOnAction(e -> action.run());
         return button;
@@ -266,7 +270,7 @@ public final class Ui {
 
     /* ----------------------------------------------------------- stat cards */
     public static HBox statCard(StatInfo stat, String icon) {
-        StackPane iconBox = new StackPane(Icons.icon(icon, 19, "#52683F"));
+        StackPane iconBox = new StackPane(Icons.icon(icon, 19, "#4A7C59"));
         iconBox.setStyle("-fx-background-color: derive(-moss, 86%); -fx-background-radius: 11;");
         iconBox.setMinSize(40, 40);
         iconBox.setPrefSize(40, 40);
@@ -328,6 +332,7 @@ public final class Ui {
         scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         scroll.setPannable(true);
         scroll.getStyleClass().add("content-scroll");
+        scroll.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
         return scroll;
     }
 
@@ -358,7 +363,23 @@ public final class Ui {
         HBox.setHgrow(region, Priority.ALWAYS);
     }
 
-    public static void setMargin(Node node, Insets insets) {
-        VBox.setMargin(node, insets);
+    /** Faint code-themed decoration for the app background (low-opacity texture). */
+    public static Pane codeDecorations() {
+        Pane p = new Pane();
+        p.setPickOnBounds(false);
+        p.setMouseTransparent(true);
+        String[] symbols = {"{ }", "</>", ";", "{", "}", "</>", "{ }", "</>", ";"};
+        double[] opacities = {0.07, 0.06, 0.08, 0.06, 0.06, 0.05, 0.05, 0.05, 0.05};
+        double[][] positions = {{40, 120, -5}, {900, 80, 8}, {950, 400, 15}, {60, 600, -8}, {900, 580, 10}, {480, 650, 5}, {200, 300, -3}, {700, 500, 6}, {300, 500, 9}};
+        for (int i = 0; i < symbols.length; i++) {
+            Text t = new Text(symbols[i]);
+            t.setFill(Color.rgb(30, 21, 18, opacities[i]));
+            t.setFont(Font.font("Consolas", FontWeight.BOLD, 96));
+            t.setLayoutX(positions[i][0]);
+            t.setLayoutY(positions[i][1]);
+            t.setRotate(positions[i][2]);
+            p.getChildren().add(t);
+        }
+        return p;
     }
 }

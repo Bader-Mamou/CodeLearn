@@ -11,6 +11,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import view.CodiscoLogo;
 import model.StudentProgress;
 
 import java.util.LinkedHashMap;
@@ -20,8 +21,8 @@ import java.util.function.Consumer;
 /** Dark coffee navigation bar shared by the three workspaces. */
 public final class TopBar extends HBox {
 
-    private static final String ACTIVE_TEXT = "#FCFAF5";
-    private static final String IDLE_TEXT = "#EFE7D8";
+    private static final String ACTIVE_TEXT = "#FFFFFF";
+    private static final String IDLE_TEXT = "rgba(255,255,255,0.72)";
 
     private final Map<String, Button> buttons = new LinkedHashMap<>();
     private final Map<String, String> icons = new LinkedHashMap<>();
@@ -32,15 +33,20 @@ public final class TopBar extends HBox {
         super(12);
         getStyleClass().add("topbar");
         setAlignment(Pos.CENTER_LEFT);
-        setPadding(new Insets(12, 20, 12, 20));
+        setPadding(new Insets(8, 20, 2, 20));
+        setMinHeight(72);
 
-        StackPane mark = new StackPane(Icons.icon("code", 19, "#FCFAF5"));
-        mark.getStyleClass().add("brand-mark");
+        StackPane mark = new StackPane(new CodiscoLogo(56));
+        mark.setStyle("-fx-background-color: #EFE7D8; -fx-background-radius: 18;");
+        mark.setMinSize(56, 56);
+        mark.setPrefSize(72, 56);
+        mark.setMaxSize(72, 56);
 
-        Label brand = Ui.label("CodeLearn", "brand-title");
         Label roleLabel = Ui.label(role.toUpperCase(), "topbar-role");
-        VBox brandText = Ui.vbox(0, brand, roleLabel);
-        HBox brandBox = Ui.hbox(11, mark, brandText);
+        roleLabel.setAlignment(Pos.CENTER);
+        roleLabel.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
+        HBox brandBox = Ui.hbox(11, mark, roleLabel);
+        brandBox.setAlignment(Pos.CENTER_LEFT);
         if (tagline != null && !tagline.isBlank()) {
             Tooltip.install(brandBox, new Tooltip(tagline));
         }
@@ -83,7 +89,7 @@ public final class TopBar extends HBox {
         heartsBox.getChildren().clear();
         for (int i = 0; i < StudentProgress.MAX_HEARTS; i++) {
             boolean full = i < available;
-            Node heart = Icons.heart(18, full ? "#D9534F" : "#7A6A5C", full);
+            Node heart = Icons.heart(18, full ? "#E74C3C" : "#6E5F53", full);
             if (!full) {
                 heart.setOnMouseClicked(event -> {
                     long totalSeconds = (long) Math.ceil(remainingMs / 1000.0);

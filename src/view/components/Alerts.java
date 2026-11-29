@@ -14,11 +14,11 @@ public final class Alerts {
     }
 
     public static void info(Node owner, String message) {
-        show(owner, Alert.AlertType.INFORMATION, "CodeLearn", message);
+        show(owner, Alert.AlertType.INFORMATION, "CODISCO", message);
     }
 
     public static void error(Node owner, String message) {
-        show(owner, Alert.AlertType.WARNING, "CodeLearn", message);
+        show(owner, Alert.AlertType.WARNING, "CODISCO", message);
     }
 
     public static boolean confirm(Node owner, String title, String message) {

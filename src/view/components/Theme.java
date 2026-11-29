@@ -14,16 +14,16 @@ import model.Tone;
  */
 public final class Theme {
 
-    public static final Color COFFEE      = Color.web("#3A2E27");
-    public static final Color COFFEE_SOFT = Color.web("#55443A");
-    public static final Color MOSS        = Color.web("#52683F");
-    public static final Color MOSS_DARK   = Color.web("#3F5230");
-    public static final Color PRAIRIE     = Color.web("#8AA66B");
-    public static final Color SAND        = Color.web("#EFE7D8");
-    public static final Color SAND_DEEP   = Color.web("#DED1B9");
-    public static final Color WHEAT       = Color.web("#D8B36A");
-    public static final Color PAPER       = Color.web("#FCFAF5");
-    public static final Color MUTED       = Color.web("#7A6A5C");
+    public static final Color COFFEE      = Color.web("#2C2420");
+    public static final Color COFFEE_SOFT = Color.web("#483A32");
+    public static final Color MOSS        = Color.web("#4A7C59");
+    public static final Color MOSS_DARK   = Color.web("#366044");
+    public static final Color PRAIRIE     = Color.web("#7CB66A");
+    public static final Color SAND        = Color.web("#F5F1EC");
+    public static final Color SAND_DEEP   = Color.web("#E2D9CC");
+    public static final Color WHEAT       = Color.web("#E5A93C");
+    public static final Color PAPER       = Color.web("#FFFFFF");
+    public static final Color MUTED       = Color.web("#6E5F53");
 
     private Theme() {
     }

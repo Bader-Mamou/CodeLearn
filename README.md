@@ -1,4 +1,4 @@
-# CodeLearn JavaFX — Prototype fonctionnel (architecture MVC)
+# CODISCO JavaFX — Prototype fonctionnel (architecture MVC)
 
 Prototype JavaFX pour une plateforme d'apprentissage d'un langage de
 programmation par niveaux.

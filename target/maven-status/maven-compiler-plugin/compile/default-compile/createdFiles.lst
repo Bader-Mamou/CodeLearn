@@ -21,6 +21,7 @@ model\StudentSummary.class
 view\StudentView.class
 view\AdminView$2.class
 model\AdminModel$1.class
+model\TeacherLevelInfo.class
 view\LanguageView$Listener.class
 view\components\Theme$1.class
 view\TeacherView.class
@@ -42,6 +43,7 @@ model\Subscription.class
 model\LevelTestInfo.class
 model\RoleInfo.class
 model\LoginModel.class
+view\CodiscoLogo$Demo.class
 model\LanguageInfo.class
 model\TeacherModel.class
 model\StudentProgress.class
@@ -68,6 +70,7 @@ controller\ApplicationController$1.class
 view\StudentView$1.class
 view\StudentView$Listener.class
 view\components\Ui.class
+view\CodiscoLogo.class
 model\ActivityInfo.class
 model\ProgressInfo.class
 model\ProgrammingLanguages.class

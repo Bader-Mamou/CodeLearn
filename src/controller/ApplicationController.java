@@ -57,7 +57,7 @@ public final class ApplicationController implements LoginController.Listener,
         Theme.install(scene);
         root.getStyleClass().add("app-bg");
         stage.setScene(scene);
-        stage.setTitle("CodeLearn — Plateforme d'apprentissage");
+        stage.setTitle("CODISCO — Plateforme d'apprentissage");
         stage.setMinWidth(1100);
         stage.setMinHeight(720);
     }

@@ -246,4 +246,63 @@ public final class TeacherModel {
         }
         return levels;
     }
+
+    /** Enriched level cards for the teacher "Niveaux" tab. */
+    public List<TeacherLevelInfo> teacherLevels() {
+        StudentTexts t = StudentTexts.forLanguage("fr");
+        List<CourseItem> allCourses = courses();
+        List<ExerciseItem> allExercises = exercises();
+        List<TeacherLevelInfo> result = new ArrayList<>();
+
+        for (String code : languages()) {
+            String track = ProgrammingLanguages.label(code);
+            String[] tags = {t.l1Tag(), t.l2Tag(), t.l3Tag()};
+            String[] names = {t.l1Name(), t.l2Name(), t.l3Name()};
+            String[] defaults = {
+                    t.l1Desc().replace("{0}", track),
+                    t.l2Desc().replace("{0}", track),
+                    t.l3Desc().replace("{0}", track)
+            };
+
+            for (int lvl = 1; lvl <= 3; lvl++) {
+                final int levelNumber = lvl;
+                int courseCount = (int) allCourses.stream()
+                        .filter(c -> c.track().equalsIgnoreCase(code) && c.level() == levelNumber)
+                        .count();
+                int exerciseCount = (int) allExercises.stream()
+                        .filter(e -> e.track().equalsIgnoreCase(code) && e.level() == levelNumber)
+                        .count();
+                int questionCount = state.questions(code, levelNumber).size();
+
+                int studentCount = 0;
+                for (UserAccount user : state.students()) {
+                    Subscription sub = mySubscription(user);
+                    if (sub != null && sub.language().equalsIgnoreCase(code)) {
+                        StudentProgress p = state.progress(user.username());
+                        int studentLevel = p.levelTestPassed(2) ? 3
+                                : p.levelTestPassed(1) ? 2 : 1;
+                        if (studentLevel == levelNumber) {
+                            studentCount++;
+                        }
+                    }
+                }
+
+                String description = state.levelDescription(code, levelNumber, defaults[lvl - 1]);
+                int threshold = state.levelThreshold(code, levelNumber);
+
+                result.add(new TeacherLevelInfo(
+                        code, track, levelNumber,
+                        tags[lvl - 1], names[lvl - 1], description,
+                        threshold, courseCount, exerciseCount, questionCount, studentCount));
+            }
+        }
+        return result;
+    }
+
+    public String updateLevelSettings(String track, int level, String description, int passThreshold) {
+        if (!languages().contains(track)) {
+            return "Vous n'enseignez pas ce langage.";
+        }
+        return state.updateLevelSettings(track, level, description, passThreshold);
+    }
 }

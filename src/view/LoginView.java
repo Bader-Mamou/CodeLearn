@@ -8,6 +8,7 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import view.components.Ui;
 
@@ -34,11 +35,12 @@ public class LoginView extends BorderPane {
     public LoginView() {
         getStyleClass().add("app-bg");
         HBox topBar = new HBox(10);
-        topBar.setAlignment(Pos.TOP_LEFT);
-        topBar.setPadding(new Insets(18, 24, 0, 24));
+        topBar.setAlignment(Pos.CENTER_LEFT);
+        topBar.setPadding(new Insets(20, 32, 0, 32));
         topBar.getChildren().add(backButton());
         setTop(topBar);
         setCenter(formPanel());
+        getChildren().add(0, Ui.codeDecorations());
     }
 
     private Button backButton() {
@@ -61,9 +63,11 @@ public class LoginView extends BorderPane {
 
     private VBox formPanel() {
         Label title = Ui.label("Bon retour !", "title-xl");
+        title.setStyle("-fx-font-size: 34px;");
         Label subtitle = Ui.label("Connectez-vous pour reprendre votre parcours. "
                 + "Votre rôle est reconnu automatiquement.", "muted");
         subtitle.setWrapText(true);
+        subtitle.setStyle("-fx-font-size: 14px; -fx-line-spacing: 3;");
 
         username.setPromptText("Votre identifiant");
         username.getStyleClass().add("field");
@@ -88,9 +92,16 @@ public class LoginView extends BorderPane {
 
         Label hint = Ui.label("Démo : etudiant / 1234  ·  sara02 / 1234  ·  admin / 1234",
                 "muted-soft");
-        hint.setStyle("-fx-font-size: 10px;");
+        hint.setStyle("-fx-font-size: 10px; -fx-padding: 8 0 0 0;");
+
+        StackPane mark = new StackPane(new CodiscoLogo(56));
+        mark.setStyle("-fx-background-color: #EFE7D8; -fx-background-radius: 18;");
+        mark.setMinSize(56, 56);
+        mark.setPrefSize(56, 56);
+        mark.setMaxSize(56, 56);
 
         VBox card = Ui.vbox(16,
+                mark,
                 title,
                 subtitle,
                 Ui.formField("IDENTIFIANT", username),
@@ -104,6 +115,7 @@ public class LoginView extends BorderPane {
 
         VBox wrapper = new VBox(card);
         wrapper.getStyleClass().add("auth-right");
+        wrapper.setStyle("-fx-background-color: transparent;");
         wrapper.setAlignment(Pos.CENTER);
         wrapper.setMaxHeight(Double.MAX_VALUE);
         wrapper.setMaxWidth(Double.MAX_VALUE);

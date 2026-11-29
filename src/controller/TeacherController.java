@@ -32,7 +32,7 @@ public final class TeacherController implements TeacherView.Listener {
                 view.showCourses(model.courses(), model.languageInfos());
                 break;
             case "Niveaux":
-                view.showLevels(model.levels(), model.languageInfos());
+                view.showLevels(model.teacherLevels(), model.languageInfos());
                 break;
             case "Exercices":
                 view.showExercises(model.exercises(), model.languageInfos());
@@ -144,5 +144,16 @@ public final class TeacherController implements TeacherView.Listener {
         view.showInfo(free ? "Abonnement gratuit activ\u00e9."
                 : "Abonnement payant mis \u00e0 jour.");
         onNavigate("Mon profil");
+    }
+
+    @Override
+    public void onSaveLevelSettings(String track, int level, String description, int passThreshold) {
+        String error = model.updateLevelSettings(track, level, description, passThreshold);
+        if (error != null) {
+            view.showInfo(error);
+            return;
+        }
+        view.showInfo("Param\u00e8tres du niveau " + level + " enregistr\u00e9s.");
+        onNavigate("Niveaux");
     }
 }

@@ -19,9 +19,14 @@ import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.scene.text.Text;
 import javafx.util.StringConverter;
 import model.AdminSummary;
 import model.LanguageInfo;
@@ -77,6 +82,7 @@ public class AdminView extends BorderPane {
                 new String[]{"home", "users", "graduation", "shield", "activity"},
                 "Apprendre. Pratiquer. Progresser.", this::requestNavigate, this::requestLogout);
         setTop(topBar);
+        getChildren().add(0, Ui.codeDecorations());
     }
 
     public void setListener(Listener listener) {
@@ -122,6 +128,7 @@ public class AdminView extends BorderPane {
 
         VBox page = Ui.page(null, null, null, header, hero, stats, top, bottom);
         page.setSpacing(18);
+        page.setPadding(new Insets(0, 34, 34, 34));
         setPage(page);
     }
 
@@ -155,7 +162,7 @@ public class AdminView extends BorderPane {
 
     private VBox hero() {
         Label eyebrow = Ui.label("ADMINISTRATION", "on-dark-eyebrow");
-        Label title = Ui.label("Pilotez CodeLearn\nen un coup d'œil", "hero-title");
+        Label title = Ui.label("Pilotez CODISCO\nen un coup d'œil", "hero-title");
         title.setStyle("-fx-font-size: 32px; -fx-line-spacing: 2;");
         Label sub = Ui.label("Gérez les comptes, attribuez les langages aux enseignants et "
                 + "gardez la plateforme sous contrôle depuis un espace unique.", "hero-sub");
@@ -163,12 +170,12 @@ public class AdminView extends BorderPane {
         sub.setMaxWidth(470);
 
         Button users = Ui.button("Gérer les utilisateurs", "wheat-button");
-        users.setGraphic(Icons.icon("users", 15, "#3A2E27"));
+        users.setGraphic(Icons.icon("users", 15, "#2C2420"));
         users.setOnAction(e -> requestNavigate("Utilisateurs"));
 
         Button teachers = Ui.button("Voir les enseignants");
         teachers.setStyle("-fx-background-color: rgba(252,250,245,0.16); -fx-text-fill: -paper;");
-        teachers.setGraphic(Icons.icon("arrow-right", 15, "#FCFAF5"));
+        teachers.setGraphic(Icons.icon("arrow-right", 15, "#FFFFFF"));
         teachers.setOnAction(e -> requestNavigate("Enseignants"));
 
         VBox left = Ui.vbox(12, eyebrow, title, sub, Ui.hbox(10, users, teachers));
@@ -185,19 +192,43 @@ public class AdminView extends BorderPane {
         code.setPrefWidth(300);
         code.setMaxHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
 
-        HBox hero = Ui.hbox(26, left, Ui.grow(), code);
+        HBox content = Ui.hbox(26, left, Ui.grow(), code);
+        content.setAlignment(Pos.CENTER_LEFT);
+
+        Pane decorations = new Pane();
+        decorations.setPickOnBounds(false);
+        decorations.setMouseTransparent(true);
+        Text d1 = decorText("{ }", 0.07);
+        d1.setLayoutX(30); d1.setLayoutY(60);
+        d1.setRotate(-8);
+        Text d2 = decorText("</>", 0.06);
+        d2.setLayoutX(700); d2.setLayoutY(40);
+        d2.setRotate(6);
+        Text d3 = decorText(";", 0.08);
+        d3.setLayoutX(760); d3.setLayoutY(180);
+        d3.setRotate(12);
+        decorations.getChildren().addAll(d1, d2, d3);
+
+        StackPane hero = new StackPane(decorations, content);
         hero.getStyleClass().add("hero");
         hero.setAlignment(Pos.CENTER_LEFT);
         return new VBox(hero);
     }
 
+    private Text decorText(String symbol, double opacity) {
+        Text t = new Text(symbol);
+        t.setFill(Color.rgb(255, 255, 255, opacity));
+        t.setFont(Font.font("Consolas", FontWeight.BOLD, 96));
+        return t;
+    }
+
     private javafx.scene.shape.Circle dot() {
-        return new javafx.scene.shape.Circle(4, javafx.scene.paint.Color.web("#D8B36A"));
+        return new javafx.scene.shape.Circle(4, javafx.scene.paint.Color.web("#E5A93C"));
     }
 
     private VBox recentUsers(List<UserInfo> users) {
         VBox card = Ui.card(
-                Ui.hbox(10, Icons.icon("users", 17, "#52683F"),
+                Ui.hbox(10, Icons.icon("users", 17, "#4A7C59"),
                         Ui.label("Derniers inscrits", "title-sm"), Ui.grow(),
                         Ui.textButton("Tout voir", () -> requestNavigate("Utilisateurs"))),
                 Ui.divider());
@@ -221,7 +252,7 @@ public class AdminView extends BorderPane {
 
     private VBox statusesCard(List<SystemStatus> statuses) {
         VBox card = Ui.card(
-                Ui.hbox(10, Icons.icon("activity", 17, "#52683F"),
+                Ui.hbox(10, Icons.icon("activity", 17, "#4A7C59"),
                         Ui.label("État de la plateforme", "title-sm")),
                 Ui.divider());
         for (SystemStatus status : statuses) {
@@ -242,7 +273,7 @@ public class AdminView extends BorderPane {
 
     private VBox languagesCard(List<LanguageInfo> languages) {
         VBox card = Ui.card(
-                Ui.hbox(10, Icons.icon("layers", 17, "#52683F"),
+                Ui.hbox(10, Icons.icon("layers", 17, "#4A7C59"),
                         Ui.label("Langages enseignés", "title-sm")),
                 Ui.divider());
         if (languages.isEmpty()) {
@@ -587,7 +618,7 @@ public class AdminView extends BorderPane {
                     Ui.hbox(10,
                             Icons.icon(role.name().startsWith("É") ? "graduation"
                                     : role.name().startsWith("E") ? "book" : "shield",
-                                    20, "#52683F"),
+                                    20, "#4A7C59"),
                             Ui.label(role.name(), "title-md")),
                     description,
                     Ui.grow(),
@@ -623,7 +654,7 @@ public class AdminView extends BorderPane {
         supervisionNote.setWrapText(true);
 
         VBox note = Ui.card(
-                Ui.hbox(10, Icons.icon("shield", 18, "#52683F"),
+                Ui.hbox(10, Icons.icon("shield", 18, "#4A7C59"),
                         Ui.label("Supervision", "title-sm")),
                 supervisionNote);
 

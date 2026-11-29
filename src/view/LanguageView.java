@@ -44,7 +44,11 @@ public class LanguageView extends StackPane {
         setPadding(new javafx.geometry.Insets(40));
         getStyleClass().add("app-bg");
 
-        Label mark = Ui.label("CodeLearn", "eyebrow");
+        StackPane mark = new StackPane(new CodiscoLogo(56));
+        mark.setStyle("-fx-background-color: #EFE7D8; -fx-background-radius: 18;");
+        mark.setMinSize(56, 56);
+        mark.setPrefSize(56, 56);
+        mark.setMaxSize(56, 56);
         Label title = Ui.label(titleText, "title-xl");
         title.setWrapText(true);
         Label subtitle = Ui.label(subtitleText, "muted");
@@ -86,6 +90,7 @@ public class LanguageView extends StackPane {
         card.setMaxHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
         card.setPadding(new javafx.geometry.Insets(34, 38, 32, 38));
 
+        getChildren().add(Ui.codeDecorations());
         getChildren().add(card);
         pick(0);
     }

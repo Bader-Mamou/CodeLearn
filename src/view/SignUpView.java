@@ -17,7 +17,7 @@ import view.components.Ui;
  * Self-registration screen, reserved to students. Teacher and administrator
  * accounts are always created from the administrator workspace.
  */
-public class SignUpView extends HBox {
+public class SignUpView extends StackPane {
 
     public interface Listener {
         void onRegister(String name, String username, String password, String confirmation);
@@ -33,11 +33,13 @@ public class SignUpView extends HBox {
     private Listener listener;
 
     public SignUpView() {
-        setFillHeight(true);
-        setAlignment(Pos.CENTER_LEFT);
+        setAlignment(Pos.CENTER);
         getStyleClass().add("app-bg");
-        getChildren().addAll(infoPanel(), formPanel());
-        HBox.setHgrow(getChildren().get(1), Priority.ALWAYS);
+        HBox panels = new HBox();
+        panels.setFillHeight(true);
+        panels.getChildren().addAll(infoPanel(), formPanel());
+        HBox.setHgrow(panels.getChildren().get(1), Priority.ALWAYS);
+        getChildren().addAll(Ui.codeDecorations(), panels);
     }
 
     public void setListener(Listener listener) {
@@ -51,19 +53,20 @@ public class SignUpView extends HBox {
     }
 
     private VBox infoPanel() {
-        StackPane mark = new StackPane(Icons.icon("graduation", 22, "#FCFAF5"));
+        StackPane mark = new StackPane(new CodiscoLogo(56));
         mark.getStyleClass().add("brand-mark");
-        mark.setMinSize(42, 42);
-        mark.setPrefSize(42, 42);
-        mark.setMaxSize(42, 42);
+        mark.setStyle("-fx-background-color: #EFE7D8; -fx-background-radius: 18;");
+        mark.setMinSize(56, 56);
+        mark.setPrefSize(56, 56);
+        mark.setMaxSize(56, 56);
 
-        Label brand = Ui.label("CodeLearn", "brand-title");
+        Label brand = Ui.label("CODISCO", "brand-title");
         brand.setStyle("-fx-font-size: 24px;");
         HBox brandRow = Ui.hbox(12, mark, brand);
 
         Label kicker = Ui.label("INSCRIPTION ÉTUDIANT", "on-dark-eyebrow");
         Label headline = Ui.label("Votre parcours\ncommence ici.", "hero-title");
-        headline.setStyle("-fx-font-size: 36px; -fx-line-spacing: 4;");
+        headline.setStyle("-fx-font-size: 38px; -fx-line-spacing: 6;");
         Label sub = Ui.label("Créez votre compte, choisissez votre langage et suivez "
                 + "votre progression niveau après niveau.", "auth-quote");
         sub.setWrapText(true);
@@ -151,6 +154,7 @@ public class SignUpView extends HBox {
 
         VBox wrapper = new VBox(card);
         wrapper.getStyleClass().add("auth-right");
+        wrapper.setStyle("-fx-background-color: transparent;");
         wrapper.setAlignment(Pos.CENTER);
         wrapper.setMaxHeight(Double.MAX_VALUE);
         wrapper.setMaxWidth(Double.MAX_VALUE);
