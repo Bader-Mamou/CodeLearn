@@ -16,6 +16,7 @@ controller\TeacherController.class
 view\AdminView$1.class
 model\TestResult.class
 model\Tone.class
+view\TeacherView$5.class
 controller\AdminController.class
 model\StudentSummary.class
 view\StudentView.class
@@ -41,6 +42,7 @@ model\UserInfo.class
 model\TeacherQuestion.class
 model\Subscription.class
 model\LevelTestInfo.class
+view\components\HeartsBar.class
 model\RoleInfo.class
 model\LoginModel.class
 view\CodiscoLogo$Demo.class

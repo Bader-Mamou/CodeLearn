@@ -35,9 +35,6 @@ public final class AdminController implements AdminView.Listener {
             case "Enseignants":
                 view.showTeachers(model.teachers(), model.programmingLanguages());
                 break;
-            case "R\u00f4les et droits":
-                view.showRoles(model.roles());
-                break;
             case "Supervision":
                 view.showSupervision(model.systemStatuses());
                 break;

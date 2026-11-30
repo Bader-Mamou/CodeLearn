@@ -61,7 +61,7 @@ public class TeacherView extends BorderPane {
 
         void onLogout();
 
-        void onSaveCourse(String id, String track, int level, String title, String description);
+        void onSaveCourse(String id, String track, int level, String title, String description, String content);
 
         void onDeleteCourse(String id);
 
@@ -78,6 +78,7 @@ public class TeacherView extends BorderPane {
         void onSaveSubscriptionOffer(boolean free, String price);
 
         void onSaveLevelSettings(String track, int level, String description, int passThreshold);
+        void onRemoveStudent(String username);
     }
 
     private final TopBar topBar;
@@ -414,11 +415,17 @@ public class TeacherView extends BorderPane {
         description.setPrefRowCount(5);
         description.setWrapText(true);
 
+        TextArea content = new TextArea(existing == null ? "" : existing.content());
+        content.setPromptText("Contenu du cours");
+        content.setPrefRowCount(8);
+        content.setWrapText(true);
+
         VBox form = Ui.vbox(14,
                 Ui.formField("LANGAGE", track),
                 Ui.formField("NIVEAU", level),
                 Ui.formField("TITRE", title),
-                Ui.formField("DESCRIPTION", description));
+                Ui.formField("DESCRIPTION", description),
+                Ui.formField("CONTENU", content));
         form.setPadding(new Insets(12, 4, 4, 4));
         form.setPrefWidth(460);
 
@@ -431,7 +438,7 @@ public class TeacherView extends BorderPane {
                 LanguageInfo language = track.getValue();
                 listener.onSaveCourse(existing == null ? null : existing.id(),
                         language == null ? "" : language.code(), level.getValue(),
-                        title.getText(), description.getText());
+                        title.getText(), description.getText(), content.getText());
             }
         });
     }
@@ -993,7 +1000,29 @@ public class TeacherView extends BorderPane {
         last.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().lastActivity()));
         last.setPrefWidth(260);
 
-        table.getColumns().addAll(name, username, track, progress, last);
+        TableColumn<StudentOverview, Void> actions = new TableColumn<>("ACTIONS");
+        actions.setPrefWidth(120);
+        actions.setCellFactory(column -> new TableCell<>() {
+            private final Button remove = Ui.secondary("Retirer", "trash",
+                    () -> {
+                        StudentOverview student = getTableView().getItems().get(getIndex());
+                        if (student == null || listener == null) {
+                            return;
+                        }
+                        if (Alerts.confirm(this, "Retirer l'étudiant",
+                                "Retirer " + student.name() + " de vos abonnés ?")) {
+                            listener.onRemoveStudent(student.username());
+                        }
+                    });
+
+            @Override
+            protected void updateItem(Void item, boolean empty) {
+                super.updateItem(item, empty);
+                setGraphic(empty ? null : remove);
+            }
+        });
+
+        table.getColumns().addAll(name, username, track, progress, last, actions);
         table.getItems().setAll(students);
 
         setPage(Ui.page("Suivi des apprenants",

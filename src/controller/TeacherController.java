@@ -53,15 +53,26 @@ public final class TeacherController implements TeacherView.Listener {
     }
 
     @Override
+    public void onRemoveStudent(String username) {
+        String error = model.removeStudent(username);
+        if (error != null) {
+            view.showInfo(error);
+            return;
+        }
+        view.showInfo("Étudiant retiré de vos abonnés.");
+        onNavigate("Suivi des apprenants");
+    }
+
+    @Override
     public void onLogout() {
         logout.run();
     }
 
     @Override
-    public void onSaveCourse(String id, String track, int level, String title, String description) {
+    public void onSaveCourse(String id, String track, int level, String title, String description, String content) {
         String error = id == null
-                ? model.addCourse(track, level, title, description)
-                : model.updateCourse(id, track, level, title, description);
+                ? model.addCourse(track, level, title, description, content)
+                : model.updateCourse(id, track, level, title, description, content);
         if (error != null) {
             view.showInfo(error);
             return;

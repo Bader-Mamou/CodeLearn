@@ -35,11 +35,7 @@ public class SignUpView extends StackPane {
     public SignUpView() {
         setAlignment(Pos.CENTER);
         getStyleClass().add("app-bg");
-        HBox panels = new HBox();
-        panels.setFillHeight(true);
-        panels.getChildren().addAll(infoPanel(), formPanel());
-        HBox.setHgrow(panels.getChildren().get(1), Priority.ALWAYS);
-        getChildren().addAll(Ui.codeDecorations(), panels);
+        getChildren().addAll(Ui.codeDecorations(), formPanel());
     }
 
     public void setListener(Listener listener) {
@@ -53,12 +49,11 @@ public class SignUpView extends StackPane {
     }
 
     private VBox infoPanel() {
-        StackPane mark = new StackPane(new CodiscoLogo(56));
-        mark.getStyleClass().add("brand-mark");
-        mark.setStyle("-fx-background-color: #EFE7D8; -fx-background-radius: 18;");
-        mark.setMinSize(56, 56);
-        mark.setPrefSize(56, 56);
-        mark.setMaxSize(56, 56);
+        StackPane mark = new StackPane(new CodiscoLogo(64));
+        mark.getStyleClass().add("logo-mark");
+        mark.setMinSize(64, 56);
+        mark.setPrefSize(64, 56);
+        mark.setMaxSize(64, 56);
 
         Label brand = Ui.label("CODISCO", "brand-title");
         brand.setStyle("-fx-font-size: 24px;");

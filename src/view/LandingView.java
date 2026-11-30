@@ -98,8 +98,8 @@ public class LandingView extends StackPane {
 
     /* ---------------------------------------------------------------- top bar */
     private HBox topBar() {
-        StackPane mark = new StackPane(new CodiscoLogo(56));
-        mark.setStyle("-fx-background-color: #EFE7D8; -fx-background-radius: 18;");
+        StackPane mark = new StackPane(new CodiscoLogo(72));
+        mark.getStyleClass().add("logo-mark");
         mark.setMinSize(72, 56);
         mark.setPrefSize(72, 56);
         mark.setMaxSize(72, 56);

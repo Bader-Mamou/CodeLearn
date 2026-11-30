@@ -31,6 +31,11 @@ public final class StudentModel {
 
     /** Programming language chosen by the student (defaults to Java). */
     public String trackCode() {
+        Subscription subscription = subscription();
+        if (subscription != null && subscription.language() != null
+                && !subscription.language().isBlank()) {
+            return subscription.language();
+        }
         String code = session.programmingLanguage();
         return code == null || code.isBlank() ? "java" : code;
     }
@@ -361,7 +366,7 @@ public final class StudentModel {
             }
             boolean done = progress.completedCourses().contains(courseKey(item));
             result.add(new CourseInfo(item.id(), item.level(), item.title(), item.description(),
-                    done ? doneLabel() : openLabel(), done ? Tone.GREEN : Tone.AMBER));
+                    done ? doneLabel() : openLabel(), done ? Tone.GREEN : Tone.AMBER, item.content()));
         }
         return result;
     }

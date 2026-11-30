@@ -101,19 +101,19 @@ public final class TeacherModel {
         return state.coursesFor(languages());
     }
 
-    public String addCourse(String track, int level, String title, String description) {
+    public String addCourse(String track, int level, String title, String description, String content) {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
-        return state.addCourse(track, level, title, description);
+        return state.addCourse(track, level, title, description, content);
     }
 
     public String updateCourse(String id, String track, int level, String title,
-                               String description) {
+                               String description, String content) {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
-        return state.updateCourse(id, track, level, title, description);
+        return state.updateCourse(id, track, level, title, description, content);
     }
 
     public String deleteCourse(String id) {
@@ -193,6 +193,18 @@ public final class TeacherModel {
         }
         result.sort(Comparator.comparing(StudentOverview::name));
         return result;
+    }
+
+    /** Removes a student from the logged-in teacher's subscribers. */
+    public String removeStudent(String studentUsername) {
+        UserAccount student = state.user(studentUsername);
+        if (student == null) {
+            return "Étudiant introuvable.";
+        }
+        if (mySubscription(student) == null) {
+            return "Cet étudiant n'est pas abonné à votre offre.";
+        }
+        return state.unsubscribe(studentUsername);
     }
 
     /** The student's subscription when it belongs to the logged-in teacher. */

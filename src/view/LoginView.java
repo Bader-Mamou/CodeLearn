@@ -94,14 +94,17 @@ public class LoginView extends BorderPane {
                 "muted-soft");
         hint.setStyle("-fx-font-size: 10px; -fx-padding: 8 0 0 0;");
 
-        StackPane mark = new StackPane(new CodiscoLogo(56));
-        mark.setStyle("-fx-background-color: #EFE7D8; -fx-background-radius: 18;");
-        mark.setMinSize(56, 56);
-        mark.setPrefSize(56, 56);
-        mark.setMaxSize(56, 56);
+        StackPane mark = new StackPane(new CodiscoLogo(64));
+        mark.getStyleClass().add("logo-mark");
+        mark.setMinSize(64, 56);
+        mark.setPrefSize(64, 56);
+        mark.setMaxSize(64, 56);
+
+        HBox logoRow = Ui.hbox(0, mark);
+        logoRow.setAlignment(Pos.CENTER);
 
         VBox card = Ui.vbox(16,
-                mark,
+                logoRow,
                 title,
                 subtitle,
                 Ui.formField("IDENTIFIANT", username),

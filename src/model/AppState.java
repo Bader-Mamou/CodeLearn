@@ -330,18 +330,18 @@ public final class AppState {
         return null;
     }
 
-    public String addCourse(String track, int level, String title, String description) {
+    public String addCourse(String track, int level, String title, String description, String content) {
         String error = validateCourse(track, level, title, description);
         if (error != null) {
             return error;
         }
         courses.add(new CourseItem(UUID.randomUUID().toString(), track, level,
-                title.trim(), description.trim()));
+                title.trim(), description.trim(), content == null ? "" : content.trim()));
         return null;
     }
 
     public String updateCourse(String id, String track, int level, String title,
-                               String description) {
+                               String description, String content) {
         CourseItem existing = course(id);
         if (existing == null) {
             return "Cours introuvable.";
@@ -351,7 +351,8 @@ public final class AppState {
             return error;
         }
         int index = courses.indexOf(existing);
-        courses.set(index, new CourseItem(id, track, level, title.trim(), description.trim()));
+        courses.set(index, new CourseItem(id, track, level, title.trim(), description.trim(),
+                content == null ? "" : content.trim()));
         return null;
     }
 
@@ -629,9 +630,14 @@ public final class AppState {
                             "Classes, objets et h\u00e9ritage."));
                 }
             }
+            courses.add(new CourseItem(code + "-1b", code, 1, "Approfondir " + label + " (niv. 1)",
+                    "Exercices suppl\u00e9mentaires sur les bases."));
+            courses.add(new CourseItem(code + "-2b", code, 2, "Approfondir " + label + " (niv. 2)",
+                    "Exercices suppl\u00e9mentaires sur les structures de contr\u00f4le."));
+            courses.add(new CourseItem(code + "-3b", code, 3, "Approfondir " + label + " (niv. 3)",
+                    "Exercices suppl\u00e9mentaires sur la programmation objet."));
         }
     }
-
     private void seedExercises() {
         for (LanguageInfo language : ProgrammingLanguages.all()) {
             String code = language.code();
@@ -660,6 +666,17 @@ public final class AppState {
             };
             exercises.add(new ExerciseItem(code + "-ex-3", code, 3, "Boucle de raffinage",
                     "Afficher les nombres de 1 à 10 avec une boucle.", "Difficile", level3Keyword));
+            exercises.add(new ExerciseItem(code + "-ex-1b", code, 1, "Exercice supplémentaire (niv. 1)",
+                    "Afficher un message personnalisé.", "Facile", level1Keyword));
+            exercises.add(new ExerciseItem(code + "-ex-2b", code, 2, "Exercice supplémentaire (niv. 2)",
+                    "Calculer la moyenne de plusieurs nombres.", "Moyen", switch (code) {
+                        case "python" -> "input";
+                        case "javascript" -> "prompt";
+                        case "cpp" -> "cin";
+                        default -> "Scanner";
+                    }));
+            exercises.add(new ExerciseItem(code + "-ex-3b", code, 3, "Exercice supplémentaire (niv. 3)",
+                    "Manipuler une liste d'objets.", "Difficile", level3Keyword));
         }
     }
 

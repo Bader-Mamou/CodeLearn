@@ -75,11 +75,9 @@ public class AdminView extends BorderPane {
     public AdminView() {
         getStyleClass().add("app-bg");
         topBar = new TopBar("Administrateur",
-                new String[]{"Tableau de bord", "Utilisateurs", "Enseignants",
-                        "Rôles et droits", "Supervision"},
-                new String[]{"Tableau de bord", "Utilisateurs", "Enseignants",
-                        "Rôles et droits", "Supervision"},
-                new String[]{"home", "users", "graduation", "shield", "activity"},
+                new String[]{"Tableau de bord", "Utilisateurs", "Enseignants", "Supervision"},
+                new String[]{"Tableau de bord", "Utilisateurs", "Enseignants", "Supervision"},
+                new String[]{"home", "users", "graduation", "activity"},
                 "Apprendre. Pratiquer. Progresser.", this::requestNavigate, this::requestLogout);
         setTop(topBar);
         getChildren().add(0, Ui.codeDecorations());
@@ -294,7 +292,6 @@ public class AdminView extends BorderPane {
                 Ui.label("Actions rapides", "title-sm"),
                 Ui.secondary("Ajouter un utilisateur", "plus", () -> requestNavigate("Utilisateurs")),
                 Ui.secondary("Créer un enseignant", "graduation", () -> requestNavigate("Enseignants")),
-                Ui.secondary("Voir les rôles et droits", "shield", () -> requestNavigate("Rôles et droits")),
                 Ui.secondary("Superviser la plateforme", "activity", () -> requestNavigate("Supervision")));
         for (Node child : card.getChildren()) {
             if (child instanceof Button button) {

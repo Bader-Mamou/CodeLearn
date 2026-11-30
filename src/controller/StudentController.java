@@ -55,6 +55,7 @@ public final class StudentController implements StudentView.Listener {
                     view.showSubscriptionRequired("Tests");
                     break;
                 }
+                view.refreshHearts(model.hearts(), model.heartsRemainingMs());
                 view.showTests(model.levelTests());
                 break;
             case "Ma progression":
@@ -109,10 +110,11 @@ public final class StudentController implements StudentView.Listener {
             return;
         }
         boolean added = model.completeCourse(item);
-        view.showInfo(added
-                ? "Cours termin\u00e9 : \u00ab " + item.title() + " \u00bb. Votre progression a \u00e9t\u00e9 mise \u00e0 jour."
-                : "Vous avez d\u00e9j\u00e0 termin\u00e9 ce cours.");
-        onNavigate("Mes cours");
+        if (added) {
+            view.showCourseResult(course);
+        } else {
+            view.showInfo("Vous avez d\u00e9j\u00e0 termin\u00e9 ce cours.");
+        }
     }
 
     @Override
@@ -135,6 +137,7 @@ public final class StudentController implements StudentView.Listener {
                     + (level - 1) + " pour le débloquer.");
             return;
         }
+        view.refreshHearts(model.hearts(), model.heartsRemainingMs());
         view.showTest(level, model.testQuestions(level));
     }
 

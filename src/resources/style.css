@@ -154,15 +154,14 @@
 
 /* ----------------------------------------------------------------- topbar */
 .topbar {
-    -fx-background-color: linear-gradient(to right, #1A1210 0%, #2C2420 100%);
-    -fx-border-color: rgba(255, 255, 255, 0.06);
-    -fx-border-width: 0 0 1 0;
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
     -fx-min-height: 68;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.18), 12, 0, 0, 3);
+    -fx-effect: null;
 }
 .brand-title { -fx-text-fill: white; -fx-font-size: 20px; -fx-font-weight: bold; }
 .topbar-role {
-    -fx-text-fill: -wheat;
+    -fx-text-fill: #B8791A;
     -fx-font-size: 10px;
     -fx-font-weight: bold;
 }
@@ -176,9 +175,13 @@
     -fx-alignment: center;
     -fx-effect: dropshadow(gaussian, rgba(74, 124, 89, 0.3), 6, 0, 0, 2);
 }
+.logo-mark {
+    -fx-background-color: -soft-moss;
+    -fx-background-radius: 18;
+}
 .nav-button {
     -fx-background-color: transparent;
-    -fx-text-fill: rgba(255, 255, 255, 0.72);
+    -fx-text-fill: -coffee-soft;
     -fx-alignment: CENTER;
     -fx-padding: 9 14;
     -fx-background-radius: 12;
@@ -186,8 +189,8 @@
     -fx-font-size: 12px;
 }
 .nav-button:hover {
-    -fx-background-color: rgba(255, 255, 255, 0.08);
-    -fx-text-fill: white;
+    -fx-background-color: rgba(44, 36, 32, 0.08);
+    -fx-text-fill: -coffee;
 }
 .nav-button-active {
     -fx-background-color: -accent-gradient;
@@ -197,7 +200,7 @@
 }
 .nav-button-active:hover { -fx-background-color: -accent-gradient; }
 .topbar-separator {
-    -fx-background-color: rgba(255, 255, 255, 0.12);
+    -fx-background-color: rgba(44, 36, 32, 0.16);
     -fx-min-width: 1;
     -fx-max-width: 1;
     -fx-min-height: 26;
@@ -266,9 +269,8 @@
 
 /* Landing-page specific styles */
 .landing-topbar {
-    -fx-background-color: -coffee;
-    -fx-border-color: -coffee-deep;
-    -fx-border-width: 0 0 1 0;
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
     -fx-padding: 14 32;
 }
 .landing-hero {

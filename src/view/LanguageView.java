@@ -5,6 +5,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import model.LanguageInfo;
@@ -44,11 +45,11 @@ public class LanguageView extends StackPane {
         setPadding(new javafx.geometry.Insets(40));
         getStyleClass().add("app-bg");
 
-        StackPane mark = new StackPane(new CodiscoLogo(56));
-        mark.setStyle("-fx-background-color: #EFE7D8; -fx-background-radius: 18;");
-        mark.setMinSize(56, 56);
-        mark.setPrefSize(56, 56);
-        mark.setMaxSize(56, 56);
+        StackPane mark = new StackPane(new CodiscoLogo(64));
+        mark.getStyleClass().add("logo-mark");
+        mark.setMinSize(64, 56);
+        mark.setPrefSize(64, 56);
+        mark.setMaxSize(64, 56);
         Label title = Ui.label(titleText, "title-xl");
         title.setWrapText(true);
         Label subtitle = Ui.label(subtitleText, "muted");
@@ -78,8 +79,11 @@ public class LanguageView extends StackPane {
                 "muted-soft");
         note.setWrapText(true);
 
+        HBox logoRow = Ui.hbox(0, mark);
+        logoRow.setAlignment(Pos.CENTER);
+
         VBox card = Ui.vbox(16,
-                mark,
+                logoRow,
                 title,
                 subtitle,
                 options,
