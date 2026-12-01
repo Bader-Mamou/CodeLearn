@@ -48,13 +48,17 @@ rôle sur l'écran de connexion.
 | --- | --- | --- | --- |
 | Étudiant | `etudiant` | `1234` | Java |
 | Étudiant | `amine01` | `1234` | Python |
-| Enseignant | `sara02` | `1234` | Java, Python |
+| Enseignant | `sara02` | `1234` | Java, Python, C++ |
 | Enseignant | `karim03` | `1234` | JavaScript |
 | Administrateur | `admin` | `1234` | — |
 
 Le compte `amine01` est déjà abonné à `sara02` (offre gratuite), pour illustrer
 l'accès aux cours, exercices et tests. Le compte `etudiant` n'a aucun abonnement :
 ces pages restent verrouillées jusqu'à la souscription.
+
+Lorsqu'un administrateur crée un enseignant, il choisit son mot de passe. Le
+nouveau compte ne contient aucun cours, exercice ou test : chaque enseignant
+construit son propre catalogue, séparé de celui des autres.
 
 ## Inscription en ligne
 
@@ -125,6 +129,7 @@ Pages disponibles :
   langages attribués.
 - **Gestion des cours** : ajout, modification et suppression de cours (langage,
   niveau 1 à 3 et description), limités aux langages attribués à l'enseignant.
+  Chaque enseignant ne voit et ne gère que son propre contenu.
 - **Niveaux** : niveaux disponibles pour chaque langage enseigné.
 - **Exercices** : création, modification et suppression d'exercices (titre,
   consigne, niveau 1 à 3, difficulté et mot-clé attendu), limités aux langages

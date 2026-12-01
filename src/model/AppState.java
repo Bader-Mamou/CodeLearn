@@ -1,7 +1,6 @@
 package model;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -170,6 +169,12 @@ public final class AppState {
         }
         users.remove(user);
         progress.remove(user.username());
+        if (user.role() == Role.TEACHER) {
+            courses.removeIf(course -> sameUsername(course.ownerUsername(), user.username()));
+            exercises.removeIf(exercise -> sameUsername(exercise.ownerUsername(), user.username()));
+            String prefix = (user.username() == null ? "" : user.username().toLowerCase()) + "|";
+            questions.keySet().removeIf(key -> key.startsWith(prefix));
+        }
         subscriptions.entrySet().removeIf(entry ->
                 sameUsername(entry.getKey(), user.username())
                         || sameUsername(entry.getValue().teacherUsername(), user.username()));
@@ -317,8 +322,11 @@ public final class AppState {
         return List.copyOf(courses);
     }
 
-    public List<CourseItem> coursesFor(Collection<String> tracks) {
-        return courses.stream().filter(course -> tracks.contains(course.track())).toList();
+    /** Courses created by one teacher; a new teacher starts with none. */
+    public List<CourseItem> coursesFor(String teacherUsername) {
+        return courses.stream()
+                .filter(course -> sameUsername(course.ownerUsername(), teacherUsername))
+                .toList();
     }
 
     public CourseItem course(String id) {
@@ -330,21 +338,26 @@ public final class AppState {
         return null;
     }
 
-    public String addCourse(String track, int level, String title, String description, String content) {
+    public String addCourse(String ownerUsername, String track, int level, String title,
+                            String description, String content) {
         String error = validateCourse(track, level, title, description);
         if (error != null) {
             return error;
         }
         courses.add(new CourseItem(UUID.randomUUID().toString(), track, level,
-                title.trim(), description.trim(), content == null ? "" : content.trim()));
+                title.trim(), description.trim(), content == null ? "" : content.trim(),
+                ownerUsername));
         return null;
     }
 
-    public String updateCourse(String id, String track, int level, String title,
-                               String description, String content) {
+    public String updateCourse(String ownerUsername, String id, String track, int level,
+                               String title, String description, String content) {
         CourseItem existing = course(id);
         if (existing == null) {
             return "Cours introuvable.";
+        }
+        if (!sameUsername(existing.ownerUsername(), ownerUsername)) {
+            return "Ce cours ne vous appartient pas.";
         }
         String error = validateCourse(track, level, title, description);
         if (error != null) {
@@ -352,14 +365,17 @@ public final class AppState {
         }
         int index = courses.indexOf(existing);
         courses.set(index, new CourseItem(id, track, level, title.trim(), description.trim(),
-                content == null ? "" : content.trim()));
+                content == null ? "" : content.trim(), ownerUsername));
         return null;
     }
 
-    public String deleteCourse(String id) {
+    public String deleteCourse(String ownerUsername, String id) {
         CourseItem existing = course(id);
         if (existing == null) {
             return "Cours introuvable.";
+        }
+        if (!sameUsername(existing.ownerUsername(), ownerUsername)) {
+            return "Ce cours ne vous appartient pas.";
         }
         courses.remove(existing);
         return null;
@@ -387,8 +403,10 @@ public final class AppState {
         return List.copyOf(exercises);
     }
 
-    public List<ExerciseItem> exercisesFor(Collection<String> tracks) {
-        return exercises.stream().filter(exercise -> tracks.contains(exercise.track())).toList();
+    public List<ExerciseItem> exercisesFor(String teacherUsername) {
+        return exercises.stream()
+                .filter(exercise -> sameUsername(exercise.ownerUsername(), teacherUsername))
+                .toList();
     }
 
     public ExerciseItem exercise(String id) {
@@ -400,24 +418,27 @@ public final class AppState {
         return null;
     }
 
-    public String addExercise(String track, int level, String title, String description,
-                              String difficulty, String expectedKeyword) {
+    public String addExercise(String ownerUsername, String track, int level, String title,
+                              String description, String difficulty, String expectedKeyword) {
         String error = validateExercise(track, level, title, description, difficulty,
                 expectedKeyword);
         if (error != null) {
             return error;
         }
         exercises.add(new ExerciseItem(UUID.randomUUID().toString(), track, level, title.trim(),
-                description.trim(), difficulty.trim(), expectedKeyword.trim()));
+                description.trim(), difficulty.trim(), expectedKeyword.trim(), ownerUsername));
         return null;
     }
 
-    public String updateExercise(String id, String track, int level, String title,
-                                 String description, String difficulty,
+    public String updateExercise(String ownerUsername, String id, String track, int level,
+                                 String title, String description, String difficulty,
                                  String expectedKeyword) {
         ExerciseItem existing = exercise(id);
         if (existing == null) {
             return "Exercice introuvable.";
+        }
+        if (!sameUsername(existing.ownerUsername(), ownerUsername)) {
+            return "Cet exercice ne vous appartient pas.";
         }
         String error = validateExercise(track, level, title, description, difficulty,
                 expectedKeyword);
@@ -426,14 +447,17 @@ public final class AppState {
         }
         int index = exercises.indexOf(existing);
         exercises.set(index, new ExerciseItem(id, track, level, title.trim(), description.trim(),
-                difficulty.trim(), expectedKeyword.trim()));
+                difficulty.trim(), expectedKeyword.trim(), ownerUsername));
         return null;
     }
 
-    public String deleteExercise(String id) {
+    public String deleteExercise(String ownerUsername, String id) {
         ExerciseItem existing = exercise(id);
         if (existing == null) {
             return "Exercice introuvable.";
+        }
+        if (!sameUsername(existing.ownerUsername(), ownerUsername)) {
+            return "Cet exercice ne vous appartient pas.";
         }
         exercises.remove(existing);
         return null;
@@ -464,25 +488,24 @@ public final class AppState {
 
     /* ----------------------------------------------------------------- tests */
 
-    public List<TestQuestion> questions(String track) {
-        List<TestQuestion> list = questions.get(track);
-        if (list == null) {
-            list = questions.get("java");
-        }
+    public List<TestQuestion> questions(String teacherUsername, String track) {
+        String key = questionKey(teacherUsername, track);
+        List<TestQuestion> list = questions.get(key);
         return list == null ? List.of() : List.copyOf(list);
     }
 
     /** Questions of one track restricted to a learning level. */
-    public List<TestQuestion> questions(String track, int level) {
-        return questions(track).stream().filter(question -> question.level() == level).toList();
+    public List<TestQuestion> questions(String teacherUsername, String track, int level) {
+        return questions(teacherUsername, track).stream()
+                .filter(question -> question.level() == level).toList();
     }
 
-    public TestQuestion question(String track, int index) {
-        List<TestQuestion> list = questions(track);
+    public TestQuestion question(String teacherUsername, String track, int index) {
+        List<TestQuestion> list = questions(teacherUsername, track);
         return index >= 0 && index < list.size() ? list.get(index) : null;
     }
 
-    public String addQuestion(String track, TestQuestion question) {
+    public String addQuestion(String teacherUsername, String track, TestQuestion question) {
         if (track == null || ProgrammingLanguages.find(track) == null) {
             return "Choisissez un langage valide.";
         }
@@ -490,14 +513,17 @@ public final class AppState {
         if (error != null) {
             return error;
         }
-        List<TestQuestion> list = new ArrayList<>(questions.getOrDefault(track, List.of()));
+        String key = questionKey(teacherUsername, track);
+        List<TestQuestion> list = new ArrayList<>(questions.getOrDefault(key, List.of()));
         list.add(question);
-        questions.put(track, list);
+        questions.put(key, list);
         return null;
     }
 
-    public String updateQuestion(String track, int index, TestQuestion question) {
-        List<TestQuestion> list = new ArrayList<>(questions.getOrDefault(track, List.of()));
+    public String updateQuestion(String teacherUsername, String track, int index,
+                                 TestQuestion question) {
+        String key = questionKey(teacherUsername, track);
+        List<TestQuestion> list = new ArrayList<>(questions.getOrDefault(key, List.of()));
         if (index < 0 || index >= list.size()) {
             return "Question introuvable.";
         }
@@ -506,18 +532,24 @@ public final class AppState {
             return error;
         }
         list.set(index, question);
-        questions.put(track, list);
+        questions.put(key, list);
         return null;
     }
 
-    public String deleteQuestion(String track, int index) {
-        List<TestQuestion> list = new ArrayList<>(questions.getOrDefault(track, List.of()));
+    public String deleteQuestion(String teacherUsername, String track, int index) {
+        String key = questionKey(teacherUsername, track);
+        List<TestQuestion> list = new ArrayList<>(questions.getOrDefault(key, List.of()));
         if (index < 0 || index >= list.size()) {
             return "Question introuvable.";
         }
         list.remove(index);
-        questions.put(track, list);
+        questions.put(key, list);
         return null;
+    }
+
+    private static String questionKey(String teacherUsername, String track) {
+        return (teacherUsername == null ? "" : teacherUsername.toLowerCase())
+                + "|" + (track == null ? "" : track.toLowerCase());
     }
 
     private String validateQuestion(TestQuestion question) {
@@ -587,7 +619,7 @@ public final class AppState {
     private void seedUsers() {
         users.add(UserAccount.student("etudiant", "1234", "Badreddine", "fr", "java"));
         users.add(UserAccount.student("amine01", "1234", "Amine", "fr", "python"));
-        users.add(UserAccount.teacher("sara02", "1234", "Sara", List.of("java", "python")));
+        users.add(UserAccount.teacher("sara02", "1234", "Sara", List.of("java", "python", "cpp")));
         users.add(UserAccount.teacher("karim03", "1234", "Karim", List.of("javascript")));
         users.add(UserAccount.admin("admin", "1234", "Admin"));
     }
@@ -596,6 +628,7 @@ public final class AppState {
         for (LanguageInfo language : ProgrammingLanguages.all()) {
             String code = language.code();
             String label = language.label();
+            String owner = "javascript".equals(code) ? "karim03" : "sara02";
             String[] titles = switch (code) {
                 case "javascript" -> new String[]{
                         "Introduction à " + label,
@@ -635,11 +668,11 @@ public final class AppState {
             for (int level = 1; level <= 3; level++) {
                 courses.add(new CourseItem(code + "-" + level, code, level,
                         titles[level - 1], descriptions[level - 1],
-                        courseContent(code, level, false)));
+                        courseContent(code, level, false), owner));
                 courses.add(new CourseItem(code + "-" + level + "b", code, level,
                         "Approfondir " + label + " (niv. " + level + ")",
                         advancedDescriptions[level - 1],
-                        courseContent(code, level, true)));
+                        courseContent(code, level, true), owner));
             }
         }
     }
@@ -1145,6 +1178,7 @@ public final class AppState {
     private void seedExercises() {
         for (LanguageInfo language : ProgrammingLanguages.all()) {
             String code = language.code();
+            String owner = "javascript".equals(code) ? "karim03" : "sara02";
             String level1Keyword = switch (code) {
                 case "python" -> "print";
                 case "javascript" -> "console.log";
@@ -1153,7 +1187,7 @@ public final class AppState {
             };
             exercises.add(new ExerciseItem(code + "-ex-1", code, 1, "Afficher Bonjour",
                     "Écrire un programme qui affiche « Bonjour » dans la console.",
-                    "Facile", level1Keyword));
+                    "Facile", level1Keyword, owner));
             exercises.add(new ExerciseItem(code + "-ex-2", code, 2, "Somme de deux nombres",
                     "Lire deux entiers saisis par l'utilisateur et afficher leur somme.",
                     "Moyen", switch (code) {
@@ -1161,7 +1195,7 @@ public final class AppState {
                         case "javascript" -> "prompt";
                         case "cpp" -> "cin";
                         default -> "Scanner";
-                    }));
+                    }, owner));
             String level3Keyword = switch (code) {
                 case "python" -> "for";
                 case "javascript" -> "for";
@@ -1169,23 +1203,23 @@ public final class AppState {
                 default -> "for";
             };
             exercises.add(new ExerciseItem(code + "-ex-3", code, 3, "Boucle de raffinage",
-                    "Afficher les nombres de 1 à 10 avec une boucle.", "Difficile", level3Keyword));
+                    "Afficher les nombres de 1 à 10 avec une boucle.", "Difficile", level3Keyword, owner));
             exercises.add(new ExerciseItem(code + "-ex-1b", code, 1, "Exercice supplémentaire (niv. 1)",
-                    "Afficher un message personnalisé.", "Facile", level1Keyword));
+                    "Afficher un message personnalisé.", "Facile", level1Keyword, owner));
             exercises.add(new ExerciseItem(code + "-ex-2b", code, 2, "Exercice supplémentaire (niv. 2)",
                     "Calculer la moyenne de plusieurs nombres.", "Moyen", switch (code) {
                         case "python" -> "input";
                         case "javascript" -> "prompt";
                         case "cpp" -> "cin";
                         default -> "Scanner";
-                    }));
+                    }, owner));
             exercises.add(new ExerciseItem(code + "-ex-3b", code, 3, "Exercice supplémentaire (niv. 3)",
-                    "Manipuler une liste d'objets.", "Difficile", level3Keyword));
+                    "Manipuler une liste d'objets.", "Difficile", level3Keyword, owner));
         }
     }
 
     private void seedQuestions() {
-        questions.put("java", List.of(
+        questions.put(questionKey("sara02", "java"), List.of(
                 new TestQuestion(1, "Quel résultat produit System.out.println(10 / 3); ?",
                         "Les deux opérandes sont des int.",
                         List.of("3.3333333333333335", "3", "4", "Une erreur de compilation"), 1),
@@ -1206,7 +1240,7 @@ public final class AppState {
                         "Seule cette structure refuse les doublons.",
                         List.of("List", "Set", "Map", "Queue"), 1)));
 
-        questions.put("python", List.of(
+        questions.put(questionKey("sara02", "python"), List.of(
                 new TestQuestion(1, "Quel est le type de 3 / 2 en Python 3 ?",
                         "La division / renvoie toujours un type à virgule flottante.",
                         List.of("int", "double", "Decimal", "float"), 3),
@@ -1226,7 +1260,7 @@ public final class AppState {
                         "yield suspend la fonction et renvoie une valeur.",
                         List.of("Une liste", "Un générateur", "Un dictionnaire", "Un set"), 1)));
 
-        questions.put("javascript", List.of(
+        questions.put(questionKey("karim03", "javascript"), List.of(
                 new TestQuestion(1, "Que vaut typeof null en JavaScript ?",
                         "C'est une particularité historique du langage.",
                         List.of("\"null\"", "\"object\"", "\"undefined\"", "\"boolean\""), 1),
@@ -1247,7 +1281,7 @@ public final class AppState {
                         List.of("Modifie le tableau d'origine", "Crée un nouveau tableau transformé",
                                 "Filtre les éléments", "Trie le tableau"), 1)));
 
-        questions.put("cpp", List.of(
+        questions.put(questionKey("sara02", "cpp"), List.of(
                 new TestQuestion(1, "Que s'affiche-t-il ?\nstd::cout << 7 / 2;",
                         "Les deux opérandes sont des entiers.",
                         List.of("3.5", "3", "4", "Une erreur de compilation"), 1),

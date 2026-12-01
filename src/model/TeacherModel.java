@@ -36,28 +36,28 @@ public final class TeacherModel {
     }
 
     public TestQuestion question(String track, int index) {
-        return state.question(track, index);
+        return state.question(session.username(), track, index);
     }
 
     public String addQuestion(String track, TestQuestion question) {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
-        return state.addQuestion(track, question);
+        return state.addQuestion(session.username(), track, question);
     }
 
     public String updateQuestion(String track, int index, TestQuestion question) {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
-        return state.updateQuestion(track, index, question);
+        return state.updateQuestion(session.username(), track, index, question);
     }
 
     public String deleteQuestion(String track, int index) {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
-        return state.deleteQuestion(track, index);
+        return state.deleteQuestion(session.username(), track, index);
     }
 
     public TeacherSummary summary() {
@@ -90,14 +90,14 @@ public final class TeacherModel {
     }
 
     public List<CourseItem> courses() {
-        return state.coursesFor(languages());
+        return state.coursesFor(session.username());
     }
 
     public String addCourse(String track, int level, String title, String description, String content) {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
-        return state.addCourse(track, level, title, description, content);
+        return state.addCourse(session.username(), track, level, title, description, content);
     }
 
     public String updateCourse(String id, String track, int level, String title,
@@ -105,7 +105,7 @@ public final class TeacherModel {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
-        return state.updateCourse(id, track, level, title, description, content);
+        return state.updateCourse(session.username(), id, track, level, title, description, content);
     }
 
     public String deleteCourse(String id) {
@@ -116,11 +116,11 @@ public final class TeacherModel {
         if (!languages().contains(course.track())) {
             return "Ce cours ne fait pas partie de vos langages.";
         }
-        return state.deleteCourse(id);
+        return state.deleteCourse(session.username(), id);
     }
 
     public List<ExerciseItem> exercises() {
-        return state.exercisesFor(languages());
+        return state.exercisesFor(session.username());
     }
 
     public String addExercise(String track, int level, String title, String description,
@@ -128,7 +128,8 @@ public final class TeacherModel {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
-        return state.addExercise(track, level, title, description, difficulty, expectedKeyword);
+        return state.addExercise(session.username(), track, level, title, description,
+                difficulty, expectedKeyword);
     }
 
     public String updateExercise(String id, String track, int level, String title,
@@ -141,7 +142,8 @@ public final class TeacherModel {
         if (!languages().contains(exercise.track()) || !languages().contains(track)) {
             return "Cet exercice ne fait pas partie de vos langages.";
         }
-        return state.updateExercise(id, track, level, title, description, difficulty, expectedKeyword);
+        return state.updateExercise(session.username(), id, track, level, title, description,
+                difficulty, expectedKeyword);
     }
 
     public String deleteExercise(String id) {
@@ -152,13 +154,13 @@ public final class TeacherModel {
         if (!languages().contains(exercise.track())) {
             return "Cet exercice ne fait pas partie de vos langages.";
         }
-        return state.deleteExercise(id);
+        return state.deleteExercise(session.username(), id);
     }
 
     public List<TeacherQuestion> questions() {
         List<TeacherQuestion> questions = new ArrayList<>();
         for (String code : languages()) {
-            List<TestQuestion> trackQuestions = state.questions(code);
+            List<TestQuestion> trackQuestions = state.questions(session.username(), code);
             for (int i = 0; i < trackQuestions.size(); i++) {
                 questions.add(new TeacherQuestion(code, ProgrammingLanguages.label(code), i,
                         trackQuestions.size(), trackQuestions.get(i)));
@@ -276,7 +278,7 @@ public final class TeacherModel {
                 int exerciseCount = (int) allExercises.stream()
                         .filter(e -> e.track().equalsIgnoreCase(code) && e.level() == levelNumber)
                         .count();
-                int questionCount = state.questions(code, levelNumber).size();
+                int questionCount = state.questions(session.username(), code, levelNumber).size();
 
                 int studentCount = 0;
                 for (UserAccount user : state.students()) {

@@ -87,15 +87,15 @@ public final class AdminController implements AdminView.Listener {
 
     /* ============================================================= TEACHERS */
     @Override
-    public void onAddTeacher(String name, String username, List<String> languages) {
-        String error = model.addTeacher(name, username, languages);
+    public void onAddTeacher(String name, String username, String password, List<String> languages) {
+        String error = model.addTeacher(name, username, password, languages);
         if (error != null) {
             view.showError(error);
             return;
         }
         view.showInfo("Enseignant \u00ab " + name.trim() + " \u00bb cr\u00e9\u00e9.\n"
                 + "Identifiant : " + username.trim()
-                + " \u2014 mot de passe : " + model.teacherDefaultPassword());
+                + " \u2014 mot de passe enregistr\u00e9. Le compte d\u00e9marre sans contenu.");
         onNavigate("Enseignants");
     }
 

@@ -6,8 +6,6 @@ import java.util.List;
 /** Administrator workspace data, backed by the shared {@link AppState}. */
 public final class AdminModel {
 
-    private static final String DEFAULT_TEACHER_PASSWORD = "1234";
-
     private final AppState state;
     private final Session session;
 
@@ -99,8 +97,9 @@ public final class AdminModel {
 
     /* ------------------------------------------------------------- teachers */
 
-    public String addTeacher(String name, String username, List<String> languages) {
-        return state.addUser(name, username, DEFAULT_TEACHER_PASSWORD, Role.TEACHER,
+    public String addTeacher(String name, String username, String password,
+                             List<String> languages) {
+        return state.addUser(name, username, password, Role.TEACHER,
                 "java", languages);
     }
 
@@ -118,10 +117,6 @@ public final class AdminModel {
             return "Enseignant introuvable.";
         }
         return state.deleteUser(username);
-    }
-
-    public String teacherDefaultPassword() {
-        return DEFAULT_TEACHER_PASSWORD;
     }
 
     public List<RoleInfo> roles() {

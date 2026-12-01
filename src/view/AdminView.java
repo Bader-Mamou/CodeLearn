@@ -62,7 +62,7 @@ public class AdminView extends BorderPane {
 
         void onDeleteUser(String username);
 
-        void onAddTeacher(String name, String username, List<String> languages);
+        void onAddTeacher(String name, String username, String password, List<String> languages);
 
         void onEditTeacher(String username, String name, List<String> languages);
 
@@ -562,6 +562,10 @@ public class AdminView extends BorderPane {
         username.getStyleClass().add("field");
         username.setDisable(editing);
 
+        PasswordField password = new PasswordField();
+        password.setPromptText("Mot de passe de connexion");
+        password.getStyleClass().add("field");
+
         VBox languagesBox = Ui.vbox(6);
         List<CheckBox> checks = new ArrayList<>();
         for (LanguageInfo language : languages) {
@@ -576,10 +580,14 @@ public class AdminView extends BorderPane {
 
         VBox form = Ui.vbox(12,
                 Ui.formField("NOM COMPLET", name),
-                Ui.formField("IDENTIFIANT", username),
-                Ui.formField("LANGAGES ENSEIGNÉS", languagesBox),
-                editing ? Ui.divider()
-                        : Ui.banner("Le mot de passe initial du compte sera 1234.", true));
+                Ui.formField("IDENTIFIANT", username));
+        if (!editing) {
+            form.getChildren().addAll(
+                    Ui.formField("MOT DE PASSE", password),
+                    Ui.banner("Le compte démarre sans cours, exercice ni test : "
+                            + "l'enseignant créera son propre contenu.", true));
+        }
+        form.getChildren().add(Ui.formField("LANGAGES ENSEIGNÉS", languagesBox));
         form.setPadding(new Insets(12, 4, 4, 4));
         form.setPrefWidth(440);
 
@@ -599,7 +607,8 @@ public class AdminView extends BorderPane {
             if (editing) {
                 listener.onEditTeacher(existing.username(), name.getText(), selected);
             } else {
-                listener.onAddTeacher(name.getText(), username.getText(), selected);
+                listener.onAddTeacher(name.getText(), username.getText(), password.getText(),
+                        selected);
             }
         });
     }

@@ -75,6 +75,12 @@ public final class StudentModel {
         return subscription() != null;
     }
 
+    /** Username of the teacher the student is subscribed to, if any. */
+    private String subscribedTeacher() {
+        Subscription subscription = subscription();
+        return subscription == null ? null : subscription.teacherUsername();
+    }
+
     /** Message displayed when a level test is failed and a heart is lost. */
     public String lostHeartMessage() {
         return english()
@@ -288,8 +294,12 @@ public final class StudentModel {
      * the level, and the level test (score above 60%) are done.
      */
     public boolean levelCompleted(int level) {
+        String teacher = subscribedTeacher();
+        if (teacher == null) {
+            return false;
+        }
         StudentProgress progress = progress();
-        List<CourseItem> levelCourses = state.courses().stream()
+        List<CourseItem> levelCourses = state.coursesFor(teacher).stream()
                 .filter(course -> course.track().equals(trackCode())
                         && course.level() == level)
                 .toList();
@@ -298,8 +308,9 @@ public final class StudentModel {
         if (!allCoursesDone) {
             return false;
         }
-        List<ExerciseItem> levelExercises = state.exercisesFor(List.of(trackCode())).stream()
-                .filter(exercise -> exercise.level() == level)
+        List<ExerciseItem> levelExercises = state.exercisesFor(teacher).stream()
+                .filter(exercise -> exercise.track().equals(trackCode())
+                        && exercise.level() == level)
                 .toList();
         boolean allExercisesDone = levelExercises.stream().allMatch(exercise ->
                 progress.completedExercises().contains(exerciseKey(exercise.id())));
@@ -355,12 +366,13 @@ public final class StudentModel {
     /* ============================================================== COURSES */
 
     public List<CourseInfo> courses() {
-        if (!hasSubscription()) {
+        String teacher = subscribedTeacher();
+        if (teacher == null) {
             return List.of();
         }
         StudentProgress progress = progress();
         List<CourseInfo> result = new ArrayList<>();
-        for (CourseItem item : state.courses()) {
+        for (CourseItem item : state.coursesFor(teacher)) {
             if (!item.track().equals(trackCode())) {
                 continue;
             }
@@ -389,12 +401,16 @@ public final class StudentModel {
     /* ============================================================ EXERCISES */
 
     public List<ExerciseInfo> exercises() {
-        if (!hasSubscription()) {
+        String teacher = subscribedTeacher();
+        if (teacher == null) {
             return List.of();
         }
         StudentProgress progress = progress();
         List<ExerciseInfo> result = new ArrayList<>();
-        for (ExerciseItem item : state.exercisesFor(List.of(trackCode()))) {
+        for (ExerciseItem item : state.exercisesFor(teacher)) {
+            if (!item.track().equals(trackCode())) {
+                continue;
+            }
             result.add(new ExerciseInfo(item.id(), item.level(), item.title(), item.description(),
                     item.difficulty(), toneForLevel(item.difficulty()),
                     progress.completedExercises().contains(exerciseKey(item.id())),
@@ -457,7 +473,8 @@ public final class StudentModel {
     /* ============================================================== TESTS */
 
     public List<TestQuestion> testQuestions(int level) {
-        return hasSubscription() ? state.questions(trackCode(), level) : List.of();
+        String teacher = subscribedTeacher();
+        return teacher == null ? List.of() : state.questions(teacher, trackCode(), level);
     }
 
     public List<LevelTestInfo> levelTests() {
@@ -537,7 +554,7 @@ public final class StudentModel {
         int percent = progress.percent();
         int done = 0;
         int total = 0;
-        for (CourseItem item : state.courses()) {
+        for (CourseItem item : state.coursesFor(subscribedTeacher())) {
             if (item.track().equals(trackCode())) {
                 total++;
                 if (progress.completedCourses().contains(courseKey(item))) {
