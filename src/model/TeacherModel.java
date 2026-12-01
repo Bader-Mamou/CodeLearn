@@ -63,21 +63,13 @@ public final class TeacherModel {
     public TeacherSummary summary() {
         List<StudentOverview> students = students();
         List<CourseItem> courses = courses();
-        int success = 0;
-        if (!students.isEmpty()) {
-            for (StudentOverview student : students) {
-                success += student.progress();
-            }
-            success = success / students.size();
-        }
         TeacherProfileInfo profile = profile();
         return new TeacherSummary(profile.name(),
                 List.of(
                         new StatInfo("Étudiants", String.valueOf(students.size()), Tone.PURPLE),
                         new StatInfo("Cours", String.valueOf(courses.size()), Tone.GREEN),
                         new StatInfo("Langages", String.valueOf(languages().size()), Tone.AMBER),
-                        new StatInfo("Abonnement", profile.subscriptionLabel(), Tone.AMBER),
-                        new StatInfo("Taux de r\u00e9ussite", success + "%", Tone.PURPLE)),
+                        new StatInfo("Abonnement", profile.subscriptionLabel(), Tone.AMBER)),
                 activities(), languageInfos(), courses, students);
     }
 

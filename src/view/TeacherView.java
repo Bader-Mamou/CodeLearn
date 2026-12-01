@@ -93,6 +93,10 @@ public class TeacherView extends BorderPane {
                         "Profil"},
                 new String[]{"home", "book", "layers", "code", "clipboard", "users", "user"},
                 "Apprendre. Pratiquer. Progresser.", this::requestNavigate, this::requestLogout);
+        // Loi de Hick : grouper les onglets en 3 groupes visuels via des séparateurs
+        // Groupe 1 : Accueil | Groupe 2 : Cours, Niveaux, Exercices, Tests | Groupe 3 : Suivi, Profil
+        topBar.addNavSeparator(0);  // après "Accueil"
+        topBar.addNavSeparator(5);  // après "Tests" (index 5 car le séparateur a décalé)
         setTop(topBar);
         getChildren().add(0, Ui.codeDecorations());
     }
@@ -131,14 +135,7 @@ public class TeacherView extends BorderPane {
         quick.setMinWidth(280);
         quick.setPrefWidth(300);
 
-        VBox courses = coursesCard(summary.courses());
-        VBox languages = languagesCard(summary.languages());
-        HBox bottom = Ui.hbox(16, courses, languages);
-        HBox.setHgrow(courses, Priority.ALWAYS);
-        languages.setMinWidth(280);
-        languages.setPrefWidth(300);
-
-        VBox page = Ui.page(null, null, null, header, hero, stats, top, bottom);
+        VBox page = Ui.page(null, null, null, header, hero, stats, top);
         page.setSpacing(18);
         page.setPadding(new Insets(0, 34, 34, 34));
         setPage(page);
@@ -622,7 +619,7 @@ public class TeacherView extends BorderPane {
         saveButton.addEventFilter(ActionEvent.ACTION, event -> {
             if (description.getText() == null || description.getText().isBlank()) {
                 event.consume();
-                Alerts.info(dialog.getDialogPane(), "La description du niveau est obligatoire.");
+                Alerts.error(dialog.getDialogPane(), "La description du niveau est obligatoire.");
             }
         });
 
@@ -751,13 +748,13 @@ public class TeacherView extends BorderPane {
         saveButton.addEventFilter(ActionEvent.ACTION, event -> {
             if (prompt.getText() == null || prompt.getText().isBlank()) {
                 event.consume();
-                Alerts.info(dialog.getDialogPane(), "L'énoncé de la question est obligatoire.");
+                Alerts.error(dialog.getDialogPane(), "L'énoncé de la question est obligatoire.");
                 return;
             }
             for (TextField option : optionFields) {
                 if (option.getText() == null || option.getText().isBlank()) {
                     event.consume();
-                    Alerts.info(dialog.getDialogPane(), "Remplissez les quatre options.");
+                    Alerts.error(dialog.getDialogPane(), "Remplissez les quatre options.");
                     return;
                 }
             }
@@ -769,7 +766,7 @@ public class TeacherView extends BorderPane {
             }
             LanguageInfo language = track.getValue();
             if (language == null) {
-                showInfo("Choisissez un langage.");
+                showError("Choisissez un langage.");
                 return;
             }
             listener.onSaveQuestion(language.code(),
@@ -934,7 +931,7 @@ public class TeacherView extends BorderPane {
                     || description.getText() == null || description.getText().isBlank()
                     || expected.getText() == null || expected.getText().isBlank()) {
                 event.consume();
-                Alerts.info(dialog.getDialogPane(),
+                Alerts.error(dialog.getDialogPane(),
                         "Remplissez le titre, la consigne et le mot-clé attendu.");
             }
         });
@@ -945,7 +942,7 @@ public class TeacherView extends BorderPane {
             }
             LanguageInfo language = track.getValue();
             if (language == null) {
-                showInfo("Choisissez un langage.");
+                showError("Choisissez un langage.");
                 return;
             }
             listener.onSaveExercise(existing == null ? null : existing.id(),
@@ -1166,6 +1163,10 @@ public class TeacherView extends BorderPane {
 
     public void showInfo(String message) {
         Alerts.info(this, message);
+    }
+
+    public void showError(String message) {
+        Alerts.error(this, message);
     }
 
     private void setPage(Node page) {

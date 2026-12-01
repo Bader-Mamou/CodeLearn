@@ -88,9 +88,14 @@ public final class StudentController implements StudentView.Listener {
             view.showSubscriptionRequired("Mes cours");
             return;
         }
+        if (course != null && !model.levelUnlocked(course.level())) {
+            view.showInfo("Ce niveau n'est pas encore accessible. Terminez le niveau "
+                    + (course.level() - 1) + " pour le débloquer.");
+            return;
+        }
         CourseItem item = course == null ? null : model.state().course(course.id());
         if (item == null) {
-            view.showInfo("Ce cours n'est plus disponible.");
+            view.showError("Ce cours n'est plus disponible.");
             onNavigate("Mes cours");
             return;
         }
@@ -105,7 +110,7 @@ public final class StudentController implements StudentView.Listener {
         }
         CourseItem item = course == null ? null : model.state().course(course.id());
         if (item == null) {
-            view.showInfo("Ce cours n'est plus disponible.");
+            view.showError("Ce cours n'est plus disponible.");
             onNavigate("Mes cours");
             return;
         }
@@ -121,6 +126,11 @@ public final class StudentController implements StudentView.Listener {
     public void onOpenExercise(ExerciseInfo exercise) {
         if (!model.hasSubscription()) {
             view.showSubscriptionRequired("Exercices");
+            return;
+        }
+        if (exercise != null && !model.levelUnlocked(exercise.level())) {
+            view.showInfo("Ce niveau n'est pas encore accessible. Terminez le niveau "
+                    + (exercise.level() - 1) + " pour le débloquer.");
             return;
         }
         view.showExerciseDetail(exercise);
@@ -161,7 +171,7 @@ public final class StudentController implements StudentView.Listener {
     public void onSaveProfile(String name, String language, String track) {
         String error = model.updateProfile(name, language, track);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Profil mis \u00e0 jour.");
@@ -172,7 +182,7 @@ public final class StudentController implements StudentView.Listener {
     public void onSubscribe(String teacherUsername, String languageCode) {
         String error = model.subscribe(teacherUsername, languageCode);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Abonnement activ\u00e9. Vos cours, exercices et tests sont "
@@ -184,7 +194,7 @@ public final class StudentController implements StudentView.Listener {
     public void onUnsubscribe() {
         String error = model.unsubscribe();
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Abonnement r\u00e9sili\u00e9.");

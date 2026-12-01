@@ -732,6 +732,10 @@ public class AdminView extends BorderPane {
         Alerts.info(this, message);
     }
 
+    public void showError(String message) {
+        Alerts.error(this, message);
+    }
+
     private void setPage(Node page) {
         setCenter(Ui.scroll(page));
     }

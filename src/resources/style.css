@@ -71,7 +71,6 @@
     -fx-font-size: 13px;
     -fx-font-weight: bold;
     -fx-background-insets: 0;
-    -fx-focus-traversable: false;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.06), 4, 0, 0, 2);
 }
 .button:focused { -fx-effect: dropshadow(gaussian, rgba(74, 124, 89, 0.4), 10, 0, 0, 0); }
@@ -368,6 +367,9 @@
     -fx-text-fill: -coffee;
     -fx-prompt-text-fill: -muted-soft;
     -fx-font-size: 13px;
+    -fx-pref-height: 46px;
+    -fx-min-height: 46px;
+    -fx-max-height: 46px;
 }
 .text-field:focused, .password-field:focused, .field:focused {
     -fx-border-color: -moss;
@@ -580,6 +582,41 @@
     -fx-background-radius: 10;
     -fx-font-size: 11px;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.2), 8, 0, 0, 3);
+}
+
+/* --------------------------------------------------- focus accessibility */
+/* Anneau de focus visible sur tous les contrôles (Heuristique Nielsen 7 — flexibilité,
+   Bastien & Scapin — guidage). Remplace le comportement furtif par défaut. */
+.text-field:focused,
+.password-field:focused,
+.text-area:focused,
+.combo-box:focused .combo-box-base,
+.check-box:focused .box,
+.radio-button:focused .radio {
+    -fx-effect: dropshadow(gaussian, rgba(74, 124, 89, 0.55), 10, 0, 0, 0);
+    -fx-border-color: -moss;
+    -fx-border-width: 1.8;
+    -fx-border-radius: 10;
+}
+
+/* Bouton désactivé — retour visuel clair (Bastien & Scapin — rétroaction) */
+.button:disabled {
+    -fx-opacity: 0.45;
+    -fx-cursor: default;
+}
+
+/* Loading spinner */
+.progress-indicator {
+    -fx-progress-color: -moss;
+    -fx-accent: -moss;
+}
+.progress-indicator .percentage { -fx-fill: -moss; }
+
+/* Champ invalide (validation en temps réel) */
+.field-invalid {
+    -fx-border-color: #C0392B;
+    -fx-border-width: 1.6;
+    -fx-border-radius: 10;
 }
 .list-view {
     -fx-background-color: transparent;

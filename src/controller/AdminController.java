@@ -55,7 +55,7 @@ public final class AdminController implements AdminView.Listener {
                           String track, List<String> languages) {
         String error = model.addUser(name, username, password, role, track, languages);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Utilisateur \u00ab " + username.trim() + " \u00bb cr\u00e9\u00e9.");
@@ -67,7 +67,7 @@ public final class AdminController implements AdminView.Listener {
                            String track, List<String> languages) {
         String error = model.updateUser(username, name, password, status, track, languages);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Utilisateur \u00ab " + username + " \u00bb mis \u00e0 jour.");
@@ -78,7 +78,7 @@ public final class AdminController implements AdminView.Listener {
     public void onDeleteUser(String username) {
         String error = model.deleteUser(username);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Utilisateur \u00ab " + username + " \u00bb supprim\u00e9.");
@@ -90,7 +90,7 @@ public final class AdminController implements AdminView.Listener {
     public void onAddTeacher(String name, String username, List<String> languages) {
         String error = model.addTeacher(name, username, languages);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Enseignant \u00ab " + name.trim() + " \u00bb cr\u00e9\u00e9.\n"
@@ -103,7 +103,7 @@ public final class AdminController implements AdminView.Listener {
     public void onEditTeacher(String username, String name, List<String> languages) {
         String error = model.updateTeacher(username, name, languages);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Enseignant \u00ab " + name.trim() + " \u00bb mis \u00e0 jour.");
@@ -114,7 +114,7 @@ public final class AdminController implements AdminView.Listener {
     public void onDeleteTeacher(String username) {
         String error = model.deleteTeacher(username);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Enseignant \u00ab " + username + " \u00bb supprim\u00e9.");

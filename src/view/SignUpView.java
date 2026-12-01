@@ -29,6 +29,8 @@ public class SignUpView extends StackPane {
     private final TextField username = new TextField();
     private final PasswordField password = new PasswordField();
     private final PasswordField confirmation = new PasswordField();
+    private final TextField passwordVisible = new TextField();
+    private final TextField confirmationVisible = new TextField();
     private final Label error = Ui.label("", "error-banner");
     private Listener listener;
 
@@ -55,9 +57,8 @@ public class SignUpView extends StackPane {
         mark.setPrefSize(64, 56);
         mark.setMaxSize(64, 56);
 
-        Label brand = Ui.label("CODISCO", "brand-title");
-        brand.setStyle("-fx-font-size: 24px;");
-        HBox brandRow = Ui.hbox(12, mark, brand);
+        HBox brandRow = Ui.hbox(0, mark);
+        brandRow.setAlignment(Pos.CENTER);
 
         Label kicker = Ui.label("INSCRIPTION ÉTUDIANT", "on-dark-eyebrow");
         Label headline = Ui.label("Votre parcours\ncommence ici.", "hero-title");
@@ -112,13 +113,79 @@ public class SignUpView extends StackPane {
         subtitle.setWrapText(true);
 
         name.setPromptText("Ex. Amine Ben Salah");
-        username.setPromptText("Ex. amine01");
+        username.setPromptText("Ex. amine01@exemple.com");
         password.setPromptText("4 caractères minimum");
         confirmation.setPromptText("Confirmez le mot de passe");
+
+        // Hauteur uniforme sur tous les champs (TextField et PasswordField
+        // ont des hauteurs internes différentes dans JavaFX — on les fixe explicitement)
+        for (javafx.scene.control.Control field :
+                new javafx.scene.control.Control[]{name, username, password, confirmation,
+                        passwordVisible, confirmationVisible}) {
+            field.setPrefHeight(46);
+            field.setMinHeight(46);
+            field.setMaxHeight(46);
+        }
+
         name.getStyleClass().add("field");
         username.getStyleClass().add("field");
         password.getStyleClass().add("field");
         confirmation.getStyleClass().add("field");
+        passwordVisible.getStyleClass().add("field");
+        confirmationVisible.getStyleClass().add("field");
+        passwordVisible.setManaged(false);
+        passwordVisible.setVisible(false);
+        confirmationVisible.setManaged(false);
+        confirmationVisible.setVisible(false);
+
+        password.textProperty().addListener((obs, old, value) -> {
+            if (!passwordVisible.isFocused()) passwordVisible.setText(value);
+        });
+        passwordVisible.textProperty().addListener((obs, old, value) -> {
+            if (!password.isFocused()) password.setText(value);
+        });
+        confirmation.textProperty().addListener((obs, old, value) -> {
+            if (!confirmationVisible.isFocused()) confirmationVisible.setText(value);
+        });
+        confirmationVisible.textProperty().addListener((obs, old, value) -> {
+            if (!confirmation.isFocused()) confirmation.setText(value);
+        });
+
+        Button eye1 = Ui.textButton("👁", () -> {
+            boolean show = !passwordVisible.isVisible();
+            passwordVisible.setVisible(show);
+            passwordVisible.setManaged(show);
+            password.setVisible(!show);
+            password.setManaged(!show);
+        });
+        StackPane passwordStack = new StackPane(password, passwordVisible);
+        HBox.setHgrow(passwordStack, Priority.ALWAYS);
+        passwordStack.setMaxWidth(Double.MAX_VALUE);
+        StackPane.setAlignment(eye1, Pos.CENTER_RIGHT);
+        passwordStack.getChildren().add(eye1);
+        password.setStyle(password.getStyle() + "; -fx-padding: 0 34 0 12;");
+        passwordVisible.setStyle(passwordVisible.getStyle() + "; -fx-padding: 0 34 0 12;");
+        HBox passwordRow = Ui.hbox(0, passwordStack);
+        HBox.setHgrow(passwordRow, Priority.ALWAYS);
+        passwordRow.setMaxWidth(Double.MAX_VALUE);
+
+        Button eye2 = Ui.textButton("👁", () -> {
+            boolean show = !confirmationVisible.isVisible();
+            confirmationVisible.setVisible(show);
+            confirmationVisible.setManaged(show);
+            confirmation.setVisible(!show);
+            confirmation.setManaged(!show);
+        });
+        StackPane confirmationStack = new StackPane(confirmation, confirmationVisible);
+        HBox.setHgrow(confirmationStack, Priority.ALWAYS);
+        confirmationStack.setMaxWidth(Double.MAX_VALUE);
+        StackPane.setAlignment(eye2, Pos.CENTER_RIGHT);
+        confirmationStack.getChildren().add(eye2);
+        confirmation.setStyle(confirmation.getStyle() + "; -fx-padding: 0 34 0 12;");
+        confirmationVisible.setStyle(confirmationVisible.getStyle() + "; -fx-padding: 0 34 0 12;");
+        HBox confirmationRow = Ui.hbox(0, confirmationStack);
+        HBox.setHgrow(confirmationRow, Priority.ALWAYS);
+        confirmationRow.setMaxWidth(Double.MAX_VALUE);
 
         error.setVisible(false);
         error.setManaged(false);
@@ -127,6 +194,7 @@ public class SignUpView extends StackPane {
         Button create = Ui.primary("Créer mon compte", "arrow-right", this::submit);
         create.setMaxWidth(Double.MAX_VALUE);
         create.setPrefHeight(46);
+        create.setTooltip(new javafx.scene.control.Tooltip("Créer votre compte étudiant"));
 
         Button back = Ui.textButton("← Retour à la connexion", () -> {
             if (listener != null) {
@@ -134,16 +202,23 @@ public class SignUpView extends StackPane {
             }
         });
 
+        Button helpBtn = Ui.textButton("? Aide", () -> Ui.showHelp("Inscription",
+                "Remplissez votre nom complet, identifiant et mot de passe (4 caractères min.).",
+                "Le bouton « Créer mon compte » s'active automatiquement quand les champs sont valides.",
+                "Le champ mot de passe devient rouge si votre saisie est trop courte.",
+                "L'identifiant doit être unique (ex. amine01).",
+                "Une fois inscrit, choisissez votre langue et votre parcours de programmation."));
+
         VBox card = Ui.vbox(14,
                 title,
                 subtitle,
                 Ui.formField("NOM COMPLET", name),
-                Ui.formField("IDENTIFIANT", username),
-                Ui.formField("MOT DE PASSE", password),
-                Ui.formField("CONFIRMATION", confirmation),
+                Ui.formField("EMAIL", username),
+                Ui.formField("MOT DE PASSE", passwordRow),
+                Ui.formField("CONFIRMATION", confirmationRow),
                 error,
                 create,
-                back);
+                Ui.hbox(12, back, helpBtn));
         card.getStyleClass().add("auth-card");
         card.setMaxWidth(440);
 
@@ -154,10 +229,23 @@ public class SignUpView extends StackPane {
         wrapper.setMaxHeight(Double.MAX_VALUE);
         wrapper.setMaxWidth(Double.MAX_VALUE);
 
-        name.textProperty().addListener((obs, old, value) -> hideError());
-        username.textProperty().addListener((obs, old, value) -> hideError());
-        password.textProperty().addListener((obs, old, value) -> hideError());
-        confirmation.textProperty().addListener((obs, old, value) -> hideError());
+        // Validation en temps réel : désactiver le bouton si les champs requis sont vides
+        Runnable updateState = () -> {
+            boolean ok = !name.getText().trim().isEmpty()
+                    && !username.getText().trim().isEmpty()
+                    && password.getText().length() >= 4;
+            create.setDisable(!ok);
+            if (!password.getText().isEmpty() && password.getText().length() < 4) {
+                password.setStyle("-fx-border-color: #C0392B; -fx-border-width: 1.5; -fx-border-radius: 10;");
+            } else {
+                password.setStyle("");
+            }
+        };
+        create.setDisable(true);
+        name.textProperty().addListener((obs, old, v) -> { hideError(); updateState.run(); });
+        username.textProperty().addListener((obs, old, v) -> { hideError(); updateState.run(); });
+        password.textProperty().addListener((obs, old, v) -> { hideError(); updateState.run(); });
+        confirmation.textProperty().addListener((obs, old, v) -> hideError());
         confirmation.setOnAction(e -> submit());
         return wrapper;
     }
@@ -176,7 +264,11 @@ public class SignUpView extends StackPane {
         String confirm = confirmation.getText() == null ? "" : confirmation.getText();
 
         if (fullName.isEmpty() || login.isEmpty() || pass.isEmpty()) {
-            showError("Le nom, l'identifiant et le mot de passe sont obligatoires.");
+            showError("Le nom, l'email et le mot de passe sont obligatoires.");
+            return;
+        }
+        if (!login.contains("@") || !login.contains(".")) {
+            showError("Saisissez une adresse email valide.");
             return;
         }
         if (listener != null) {

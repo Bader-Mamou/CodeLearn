@@ -1,7 +1,9 @@
 package view.components;
 
 import javafx.geometry.Pos;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import model.StudentProgress;
 
@@ -20,7 +22,11 @@ public final class HeartsBar extends HBox {
         for (int i = 0; i < StudentProgress.MAX_HEARTS; i++) {
             boolean full = i < available;
             Node heart = Icons.heart(18, full ? "#E74C3C" : "#6E5F53", full);
-            if (!full) {
+            if (full) {
+                Tooltip.install(heart, new Tooltip("Cœur disponible"));
+            } else {
+                heart.setCursor(Cursor.HAND);
+                Tooltip.install(heart, new Tooltip("Cœur en recharge — cliquez pour voir le temps restant"));
                 heart.setOnMouseClicked(event -> {
                     long totalSeconds = (long) Math.ceil(remainingMs / 1000.0);
                     long hours = totalSeconds / 3600;

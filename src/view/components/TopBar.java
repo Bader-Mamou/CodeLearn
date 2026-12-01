@@ -25,6 +25,11 @@ public final class TopBar extends HBox {
 
     public TopBar(String role, String[] keys, String[] labels, String[] iconNames,
                   String tagline, Consumer<String> navigate, Runnable logout) {
+        this(role, keys, labels, iconNames, tagline, "Déconnexion", navigate, logout);
+    }
+
+    public TopBar(String role, String[] keys, String[] labels, String[] iconNames,
+                  String tagline, String logoutLabel, Consumer<String> navigate, Runnable logout) {
         super(12);
         getStyleClass().add("topbar");
         setAlignment(Pos.CENTER_LEFT);
@@ -51,12 +56,14 @@ public final class TopBar extends HBox {
         for (int i = 0; i < keys.length; i++) {
             String key = keys[i];
             String icon = iconNames[i];
+            String lbl = labels[i];
             icons.put(key, icon);
 
-            Button button = new Button(labels[i], Icons.icon(icon, 16, IDLE_TEXT));
+            Button button = new Button(lbl, Icons.icon(icon, 16, IDLE_TEXT));
             button.getStyleClass().add("nav-button");
             button.setGraphicTextGap(8);
             button.setAlignment(Pos.CENTER);
+            button.setTooltip(new Tooltip(lbl));
             button.setOnAction(e -> navigate.accept(key));
             buttons.put(key, button);
             nav.getChildren().add(button);
@@ -65,10 +72,12 @@ public final class TopBar extends HBox {
         Region divider = new Region();
         divider.getStyleClass().add("topbar-separator");
 
-        Button out = new Button("Déconnexion", Icons.icon("logout", 16, IDLE_TEXT));
+        String outText = logoutLabel == null || logoutLabel.isBlank() ? "Déconnexion" : logoutLabel;
+        Button out = new Button(outText, Icons.icon("logout", 16, IDLE_TEXT));
         out.getStyleClass().add("nav-button");
         out.setGraphicTextGap(8);
         out.setAlignment(Pos.CENTER);
+        out.setTooltip(new Tooltip(outText));
         out.setOnAction(e -> logout.run());
 
         getChildren().addAll(brandBox, spacer, nav, divider, out);
@@ -88,5 +97,27 @@ public final class TopBar extends HBox {
             button.setGraphic(Icons.icon(icons.get(entry.getKey()), 16,
                     active ? ACTIVE_TEXT : IDLE_TEXT));
         }
+    }
+
+    /**
+     * Ajoute un mini-séparateur vertical dans la barre de navigation après le bouton
+     * à l'index {@code afterIndex} (0-based). Permet de regrouper visuellement les
+     * onglets (Loi de Hick, Gestalt de proximité).
+     */
+    public void addNavSeparator(int afterIndex) {
+        // La nav HBox commence à l'index 2 dans getChildren (brandBox, spacer, nav, ...)
+        // On opère directement sur les enfants de la nav HBox
+        // Chercher la HBox nav (3ème enfant)
+        if (getChildren().size() < 3) return;
+        // nav est le 3ème noeud (index 2)
+        javafx.scene.Node navNode = getChildren().get(2);
+        if (!(navNode instanceof javafx.scene.layout.HBox nav)) return;
+        if (afterIndex < 0 || afterIndex >= nav.getChildren().size()) return;
+
+        Region sep = new Region();
+        sep.setStyle("-fx-background-color: rgba(44,36,32,0.18);"
+                + "-fx-min-width: 1; -fx-max-width: 1;"
+                + "-fx-min-height: 20; -fx-max-height: 20;");
+        nav.getChildren().add(afterIndex + 1, sep);
     }
 }

@@ -8,6 +8,7 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import view.components.Ui;
@@ -29,6 +30,7 @@ public class LoginView extends BorderPane {
 
     private final TextField username = new TextField();
     private final PasswordField password = new PasswordField();
+    private final TextField passwordVisible = new TextField();
     private final Label error = Ui.label("", "error-banner");
     private Listener listener;
 
@@ -44,11 +46,13 @@ public class LoginView extends BorderPane {
     }
 
     private Button backButton() {
-        return Ui.secondary("Retour", "arrow-left", () -> {
+        Button btn = Ui.secondary("Retour", "arrow-left", () -> {
             if (listener != null) {
                 listener.onBack();
             }
         });
+        btn.setTooltip(new javafx.scene.control.Tooltip("Retour à la page précédente (Alt+←)"));
+        return btn;
     }
 
     public void setListener(Listener listener) {
@@ -69,10 +73,53 @@ public class LoginView extends BorderPane {
         subtitle.setWrapText(true);
         subtitle.setStyle("-fx-font-size: 14px; -fx-line-spacing: 3;");
 
-        username.setPromptText("Votre identifiant");
+        username.setPromptText("Votre identifiant ou email");
         username.getStyleClass().add("field");
+        username.setPrefHeight(46);
+        username.setMinHeight(46);
+        username.setMaxHeight(46);
+
         password.setPromptText("Votre mot de passe");
         password.getStyleClass().add("field");
+        password.setPrefHeight(46);
+        password.setMinHeight(46);
+        password.setMaxHeight(46);
+
+        passwordVisible.setPromptText("Votre mot de passe");
+        passwordVisible.getStyleClass().add("field");
+        passwordVisible.setPrefHeight(46);
+        passwordVisible.setMinHeight(46);
+        passwordVisible.setMaxHeight(46);
+        passwordVisible.setManaged(false);
+        passwordVisible.setVisible(false);
+        password.textProperty().addListener((obs, old, value) -> {
+            if (!passwordVisible.isFocused()) {
+                passwordVisible.setText(value);
+            }
+        });
+        passwordVisible.textProperty().addListener((obs, old, value) -> {
+            if (!password.isFocused()) {
+                password.setText(value);
+            }
+        });
+
+        Button eye = Ui.textButton("👁", () -> {
+            boolean show = !passwordVisible.isVisible();
+            passwordVisible.setVisible(show);
+            passwordVisible.setManaged(show);
+            password.setVisible(!show);
+            password.setManaged(!show);
+        });
+        StackPane passwordStack = new StackPane(password, passwordVisible);
+        HBox.setHgrow(passwordStack, Priority.ALWAYS);
+        passwordStack.setMaxWidth(Double.MAX_VALUE);
+        StackPane.setAlignment(eye, Pos.CENTER_RIGHT);
+        passwordStack.getChildren().add(eye);
+        password.setStyle(password.getStyle() + "; -fx-padding: 0 34 0 12;");
+        passwordVisible.setStyle(passwordVisible.getStyle() + "; -fx-padding: 0 34 0 12;");
+        HBox passwordRow = Ui.hbox(0, passwordStack);
+        HBox.setHgrow(passwordRow, Priority.ALWAYS);
+        passwordRow.setMaxWidth(Double.MAX_VALUE);
 
         error.setVisible(false);
         error.setManaged(false);
@@ -81,6 +128,17 @@ public class LoginView extends BorderPane {
         Button connect = Ui.primary("Se connecter", "arrow-right", this::submit);
         connect.setMaxWidth(Double.MAX_VALUE);
         connect.setPrefHeight(46);
+        connect.setTooltip(new javafx.scene.control.Tooltip("Se connecter (Entrée)"));
+
+        // Validation en temps réel : désactiver le bouton si les champs sont vides
+        Runnable updateState = () -> {
+            boolean ok = !username.getText().trim().isEmpty()
+                    && !password.getText().isEmpty();
+            connect.setDisable(!ok);
+        };
+        connect.setDisable(true); // désactivé au départ
+        username.textProperty().addListener((obs, old, v) -> { hideError(); updateState.run(); });
+        password.textProperty().addListener((obs, old, v) -> { hideError(); updateState.run(); });
 
         VBox signup = Ui.vbox(2,
                 Ui.label("Pas encore de compte ?", "muted"),
@@ -90,9 +148,15 @@ public class LoginView extends BorderPane {
                     }
                 }));
 
-        Label hint = Ui.label("Démo : etudiant / 1234  ·  sara02 / 1234  ·  admin / 1234",
-                "muted-soft");
-        hint.setStyle("-fx-font-size: 10px; -fx-padding: 8 0 0 0;");
+        Button helpBtn = Ui.textButton("? Aide", () -> Ui.showHelp("Connexion",
+                "Saisissez votre identifiant et mot de passe.",
+                "Le bouton « Se connecter » s'active dès que les deux champs sont remplis.",
+                "Appuyez sur Entrée depuis le champ mot de passe pour valider.",
+                "Pas encore de compte ? Cliquez sur « Créer un compte étudiant ».",
+                "Votre rôle (étudiant, enseignant, admin) est reconnu automatiquement."));
+
+        HBox accountRow = Ui.hbox(12, signup, helpBtn);
+        accountRow.setAlignment(Pos.BOTTOM_LEFT);
 
         StackPane mark = new StackPane(new CodiscoLogo(64));
         mark.getStyleClass().add("logo-mark");
@@ -108,11 +172,10 @@ public class LoginView extends BorderPane {
                 title,
                 subtitle,
                 Ui.formField("IDENTIFIANT", username),
-                Ui.formField("MOT DE PASSE", password),
+                Ui.formField("MOT DE PASSE", passwordRow),
                 error,
                 connect,
-                signup,
-                hint);
+                accountRow);
         card.getStyleClass().add("auth-card");
         card.setMaxWidth(440);
 
@@ -124,8 +187,6 @@ public class LoginView extends BorderPane {
         wrapper.setMaxWidth(Double.MAX_VALUE);
 
         password.setOnAction(e -> submit());
-        username.textProperty().addListener((obs, old, value) -> hideError());
-        password.textProperty().addListener((obs, old, value) -> hideError());
         return wrapper;
     }
 

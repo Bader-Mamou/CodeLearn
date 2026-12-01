@@ -4,8 +4,11 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.Dialog;
+import view.CodiscoLogo;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
+import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
@@ -381,5 +384,62 @@ public final class Ui {
             p.getChildren().add(t);
         }
         return p;
+    }
+
+    /**
+     * Crée un overlay de chargement semi-transparent avec un spinner.
+     * Utilisé pour signaler à l'utilisateur qu'une opération est en cours
+     * (critère Bastien & Scapin : feedback, charge mentale).
+     * Ajoutez-le sur un StackPane parent, puis retirez-le quand l'opération est terminée.
+     */
+    public static StackPane loadingOverlay(String message) {
+        ProgressIndicator spinner = new ProgressIndicator();
+        spinner.setMaxSize(48, 48);
+        spinner.setStyle("-fx-progress-color: -moss;");
+
+        Label msg = label(message == null ? "Chargement…" : message, "muted");
+        msg.setStyle("-fx-font-size: 13px;");
+
+        VBox box = vbox(12, spinner, msg);
+        box.setAlignment(Pos.CENTER);
+        box.setStyle("-fx-background-color: rgba(245,241,236,0.88); "
+                + "-fx-background-radius: 18; -fx-padding: 32;");
+        box.setMaxSize(200, 140);
+
+        StackPane overlay = new StackPane(box);
+        overlay.setStyle("-fx-background-color: rgba(0,0,0,0.18);");
+        overlay.setAlignment(Pos.CENTER);
+        return overlay;
+    }
+
+    /**
+     * Affiche une boîte de dialogue d'aide contextuelle.
+     * Paramètres : titre de la section, liste des raccourcis/règles à afficher.
+     * (Heuristique Nielsen 10 : aide & documentation)
+     */
+    public static void showHelp(String title, String... lines) {
+        javafx.scene.control.Alert alert =
+                new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.INFORMATION);
+        alert.setTitle("Aide — " + title);
+        alert.setHeaderText(title);
+        alert.setGraphic(new CodiscoLogo(40));
+
+        VBox content = vbox(8);
+        for (String line : lines) {
+            Label l = label("• " + line, "body");
+            l.setWrapText(true);
+            l.setStyle("-fx-text-fill: #1E1512;");
+            content.getChildren().add(l);
+        }
+        content.setPadding(new Insets(8));
+        content.setMaxWidth(400);
+
+        ScrollPane scroll = scroll(content);
+        scroll.setMaxHeight(300);
+        scroll.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
+
+        alert.getDialogPane().setContent(scroll);
+        alert.getDialogPane().setMinWidth(460);
+        alert.showAndWait();
     }
 }

@@ -56,7 +56,7 @@ public final class TeacherController implements TeacherView.Listener {
     public void onRemoveStudent(String username) {
         String error = model.removeStudent(username);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Étudiant retiré de vos abonnés.");
@@ -74,7 +74,7 @@ public final class TeacherController implements TeacherView.Listener {
                 ? model.addCourse(track, level, title, description, content)
                 : model.updateCourse(id, track, level, title, description, content);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo(id == null
@@ -87,7 +87,7 @@ public final class TeacherController implements TeacherView.Listener {
     public void onDeleteCourse(String id) {
         String error = model.deleteCourse(id);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Cours supprim\u00e9.");
@@ -102,7 +102,7 @@ public final class TeacherController implements TeacherView.Listener {
                 ? model.addQuestion(track, question)
                 : model.updateQuestion(track, questionIndex, question);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo(questionIndex < 0 ? "Question cr\u00e9\u00e9e." : "Question mise \u00e0 jour.");
@@ -113,7 +113,7 @@ public final class TeacherController implements TeacherView.Listener {
     public void onDeleteQuestion(String track, int questionIndex) {
         String error = model.deleteQuestion(track, questionIndex);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Question supprim\u00e9e.");
@@ -127,7 +127,7 @@ public final class TeacherController implements TeacherView.Listener {
                 ? model.addExercise(track, level, title, description, difficulty, expectedKeyword)
                 : model.updateExercise(id, track, level, title, description, difficulty, expectedKeyword);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo(id == null ? "Exercice cr\u00e9\u00e9." : "Exercice mis \u00e0 jour.");
@@ -138,7 +138,7 @@ public final class TeacherController implements TeacherView.Listener {
     public void onDeleteExercise(String id) {
         String error = model.deleteExercise(id);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Exercice supprim\u00e9.");
@@ -149,7 +149,7 @@ public final class TeacherController implements TeacherView.Listener {
     public void onSaveSubscriptionOffer(boolean free, String price) {
         String error = model.updateSubscriptionOffer(free, price);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo(free ? "Abonnement gratuit activ\u00e9."
@@ -161,7 +161,7 @@ public final class TeacherController implements TeacherView.Listener {
     public void onSaveLevelSettings(String track, int level, String description, int passThreshold) {
         String error = model.updateLevelSettings(track, level, description, passThreshold);
         if (error != null) {
-            view.showInfo(error);
+            view.showError(error);
             return;
         }
         view.showInfo("Param\u00e8tres du niveau " + level + " enregistr\u00e9s.");
