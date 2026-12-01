@@ -596,47 +596,551 @@ public final class AppState {
         for (LanguageInfo language : ProgrammingLanguages.all()) {
             String code = language.code();
             String label = language.label();
-            switch (code) {
-                case "python" -> {
-                    courses.add(new CourseItem(code + "-1", code, 1, "Introduction \u00e0 " + label,
-                            "Variables, types et affichage avec print()."));
-                    courses.add(new CourseItem(code + "-2", code, 2, "Conditions et boucles",
-                            "if, elif, else, for et while."));
-                    courses.add(new CourseItem(code + "-3", code, 3, "Programmation orient\u00e9e objet",
-                            "Classes, objets et h\u00e9ritage."));
-                }
-                case "javascript" -> {
-                    courses.add(new CourseItem(code + "-1", code, 1, "Introduction \u00e0 " + label,
-                            "Variables, types et console.log()."));
-                    courses.add(new CourseItem(code + "-2", code, 2, "Conditions et boucles",
-                            "if, switch, for et while."));
-                    courses.add(new CourseItem(code + "-3", code, 3, "Objets et prototypes",
-                            "Objets, fonctions et cha\u00eenes de prototypes."));
-                }
-                case "cpp" -> {
-                    courses.add(new CourseItem(code + "-1", code, 1, "Introduction \u00e0 " + label,
-                            "Variables, types et flux iostream."));
-                    courses.add(new CourseItem(code + "-2", code, 2, "Conditions et boucles",
-                            "if, switch, for et while."));
-                    courses.add(new CourseItem(code + "-3", code, 3, "Classes et h\u00e9ritage",
-                            "Classes, objets et h\u00e9ritage en C++."));
-                }
-                default -> {
-                    courses.add(new CourseItem(code + "-1", code, 1, "Introduction \u00e0 " + label,
-                            "Variables, types et System.out.println()."));
-                    courses.add(new CourseItem(code + "-2", code, 2, "Conditions et boucles",
-                            "if, switch, for et while."));
-                    courses.add(new CourseItem(code + "-3", code, 3, "Programmation orient\u00e9e objet",
-                            "Classes, objets et h\u00e9ritage."));
-                }
+            String[] titles = switch (code) {
+                case "javascript" -> new String[]{
+                        "Introduction à " + label,
+                        "Conditions et boucles",
+                        "Objets et prototypes"};
+                case "cpp" -> new String[]{
+                        "Introduction à " + label,
+                        "Conditions et boucles",
+                        "Classes et héritage"};
+                default -> new String[]{
+                        "Introduction à " + label,
+                        "Conditions et boucles",
+                        "Programmation orientée objet"};
+            };
+            String[] descriptions = switch (code) {
+                case "python" -> new String[]{
+                        "Variables, types et affichage avec print().",
+                        "if, elif, else, for et while.",
+                        "Classes, objets et héritage."};
+                case "javascript" -> new String[]{
+                        "Variables, types et console.log().",
+                        "if, switch, for et while.",
+                        "Objets, fonctions et chaînes de prototypes."};
+                case "cpp" -> new String[]{
+                        "Variables, types et flux iostream.",
+                        "if, switch, for et while.",
+                        "Classes, objets et héritage en C++."};
+                default -> new String[]{
+                        "Variables, types et System.out.println().",
+                        "if, switch, for et while.",
+                        "Classes, objets et héritage."};
+            };
+            String[] advancedDescriptions = {
+                    "Exercices supplémentaires sur les bases.",
+                    "Exercices supplémentaires sur les structures de contrôle.",
+                    "Exercices supplémentaires sur la programmation objet."};
+            for (int level = 1; level <= 3; level++) {
+                courses.add(new CourseItem(code + "-" + level, code, level,
+                        titles[level - 1], descriptions[level - 1],
+                        courseContent(code, level, false)));
+                courses.add(new CourseItem(code + "-" + level + "b", code, level,
+                        "Approfondir " + label + " (niv. " + level + ")",
+                        advancedDescriptions[level - 1],
+                        courseContent(code, level, true)));
             }
-            courses.add(new CourseItem(code + "-1b", code, 1, "Approfondir " + label + " (niv. 1)",
-                    "Exercices suppl\u00e9mentaires sur les bases."));
-            courses.add(new CourseItem(code + "-2b", code, 2, "Approfondir " + label + " (niv. 2)",
-                    "Exercices suppl\u00e9mentaires sur les structures de contr\u00f4le."));
-            courses.add(new CourseItem(code + "-3b", code, 3, "Approfondir " + label + " (niv. 3)",
-                    "Exercices suppl\u00e9mentaires sur la programmation objet."));
         }
+    }
+
+    /** Real lesson content for the seeded courses, per language and level. */
+    private String courseContent(String code, int level, boolean advanced) {
+        return switch (code) {
+            case "python" -> pythonContent(level, advanced);
+            case "javascript" -> javascriptContent(level, advanced);
+            case "cpp" -> cppContent(level, advanced);
+            default -> javaContent(level, advanced);
+        };
+    }
+
+    private String javaContent(int level, boolean advanced) {
+        if (advanced) {
+            return switch (level) {
+                case 1 -> """
+                        Aller plus loin avec les variables
+
+                        - Choisis des noms explicites : totalCommande plutôt que t.
+                        - Utilise final quand la valeur ne doit plus changer.
+                        - String.format permet de contrôler l'affichage des nombres.
+
+                        Exemple :
+                        final double TVA = 0.19;
+                        double prixHT = 100;
+                        double prixTTC = prixHT * (1 + TVA);
+                        System.out.println(String.format("Prix TTC : %.2f", prixTTC));
+
+                        Mini-défi : calcule la moyenne de trois notes et affiche-la.
+                        """;
+                case 2 -> """
+                        Maîtriser les conditions et les boucles
+
+                        - switch choisit une action parmi plusieurs valeurs.
+                        - break sort d'une boucle, continue passe au tour suivant.
+                        - Une boucle do-while s'exécute au moins une fois.
+
+                        Exemple :
+                        for (int i = 1; i <= 10; i++) {
+                            if (i % 2 == 0) {
+                                continue;
+                            }
+                            System.out.println(i);
+                        }
+
+                        Mini-défi : affiche la table de multiplication d'un nombre saisi.
+                        """;
+                default -> """
+                        Approfondir la programmation orientée objet
+
+                        - private protège les attributs : on passe par des getters et setters.
+                        - extends permet d'hériter d'une classe.
+                        - @Override vérifie qu'une méthode redéfinit bien celle du parent.
+
+                        Exemple :
+                        class Animal {
+                            private String nom;
+
+                            Animal(String nom) {
+                                this.nom = nom;
+                            }
+
+                            String nom() {
+                                return nom;
+                            }
+                        }
+
+                        class Chien extends Animal {
+                            Chien(String nom) {
+                                super(nom);
+                            }
+                        }
+
+                        Mini-défi : crée une classe Compte avec deposer() et retirer().
+                        """;
+            };
+        }
+        return switch (level) {
+            case 1 -> """
+                    Variables, types et affichage
+
+                    Une variable est une case mémoire nommée. En Java, on déclare son type :
+                    int age = 20;
+                    double prix = 19.99;
+                    String nom = "Sara";
+                    boolean actif = true;
+
+                    Afficher une valeur dans la console :
+                    System.out.println("Bonjour " + nom);
+                    System.out.println("Âge : " + age);
+
+                    Règles à retenir :
+                    - int pour les entiers, double pour les décimaux, String pour le texte.
+                    - Une variable doit être déclarée avant sa première utilisation.
+                    - System.out.println ajoute un retour à la ligne après l'affichage.
+                    """;
+            case 2 -> """
+                    Conditions et boucles
+
+                    Une condition exécute du code selon un test :
+                    int note = 14;
+                    if (note >= 10) {
+                        System.out.println("Réussi");
+                    } else {
+                        System.out.println("À revoir");
+                    }
+
+                    Une boucle for répète un nombre connu de fois :
+                    for (int i = 1; i <= 5; i++) {
+                        System.out.println("Tour " + i);
+                    }
+
+                    while répète tant que la condition est vraie :
+                    int n = 0;
+                    while (n < 3) {
+                        n++;
+                    }
+                    """;
+            default -> """
+                    Programmation orientée objet
+
+                    Une classe décrit un objet avec des attributs et des méthodes :
+                    class Chien {
+                        String nom;
+
+                        Chien(String nom) {
+                            this.nom = nom;
+                        }
+
+                        void aboyer() {
+                            System.out.println(nom + " : Wouf !");
+                        }
+                    }
+
+                    Créer et utiliser un objet :
+                    Chien rex = new Chien("Rex");
+                    rex.aboyer();
+                    """;
+        };
+    }
+
+    private String pythonContent(int level, boolean advanced) {
+        if (advanced) {
+            return switch (level) {
+                case 1 -> """
+                        Aller plus loin avec les variables
+
+                        - Choisis des noms explicites : total_commande plutôt que t.
+                        - Convertis les saisies avec int() ou float() avant de calculer.
+                        - Utilise une f-string pour un affichage lisible.
+
+                        Exemple :
+                        nom = input("Ton nom : ")
+                        age = int(input("Ton âge : "))
+                        print(f"{nom} a {age} ans.")
+
+                        Mini-défi : demande deux nombres et affiche leur moyenne.
+                        """;
+                case 2 -> """
+                        Maîtriser les conditions et les boucles
+
+                        - break sort immédiatement de la boucle.
+                        - continue passe directement au tour suivant.
+                        - range(1, 10, 2) parcourt 1, 3, 5, 7, 9.
+
+                        Exemple :
+                        for nombre in range(1, 11):
+                            if nombre % 2 == 0:
+                                continue
+                            print(nombre)
+
+                        Mini-défi : affiche la table de multiplication d'un nombre saisi.
+                        """;
+                default -> """
+                        Approfondir la programmation orientée objet
+
+                        - Héritage : class Chien(Animal) réutilise les attributs du parent.
+                        - super().__init__(...) appelle le constructeur du parent.
+                        - __str__ définit l'affichage lisible d'un objet.
+
+                        Exemple :
+                        class Animal:
+                            def __init__(self, nom):
+                                self.nom = nom
+
+                        class Chien(Animal):
+                            def parler(self):
+                                return f"{self.nom} : Wouf !"
+
+                        Mini-défi : crée une classe Compte avec deposer() et retirer().
+                        """;
+            };
+        }
+        return switch (level) {
+            case 1 -> """
+                    Variables, types et affichage
+
+                    En Python, aucun type n'est à déclarer :
+                    age = 20
+                    prix = 19.99
+                    nom = "Sara"
+                    actif = True
+
+                    Afficher une valeur :
+                    print("Bonjour", nom)
+                    print(f"Âge : {age}")
+
+                    Règles à retenir :
+                    - int pour les entiers, float pour les décimaux, str pour le texte.
+                    - Les noms de variables sont sensibles à la casse.
+                    - print() ajoute automatiquement un retour à la ligne.
+                    """;
+            case 2 -> """
+                    Conditions et boucles
+
+                    if, elif et else :
+                    note = 14
+                    if note >= 16:
+                        print("Très bien")
+                    elif note >= 10:
+                        print("Réussi")
+                    else:
+                        print("À revoir")
+
+                    for parcourt une séquence :
+                    for i in range(1, 6):
+                        print("Tour", i)
+
+                    while répète tant que la condition est vraie :
+                    n = 0
+                    while n < 3:
+                        n += 1
+                    """;
+            default -> """
+                    Programmation orientée objet
+
+                    Une classe regroupe des données et des méthodes :
+                    class Chien:
+                        def __init__(self, nom):
+                            self.nom = nom
+
+                        def aboyer(self):
+                            print(f"{self.nom} : Wouf !")
+
+                    Créer et utiliser un objet :
+                    rex = Chien("Rex")
+                    rex.aboyer()
+                    """;
+        };
+    }
+
+    private String javascriptContent(int level, boolean advanced) {
+        if (advanced) {
+            return switch (level) {
+                case 1 -> """
+                        Aller plus loin avec les variables
+
+                        - Choisis des noms explicites : totalCommande plutôt que t.
+                        - Utilise const par défaut, let seulement si la valeur change.
+                        - Préfère === à == pour comparer sans conversion de type.
+
+                        Exemple :
+                        const prixHT = 100;
+                        const TVA = 0.19;
+                        const prixTTC = prixHT * (1 + TVA);
+                        console.log(`Prix TTC : ${prixTTC.toFixed(2)}`);
+
+                        Mini-défi : calcule la moyenne de trois notes et affiche-la.
+                        """;
+                case 2 -> """
+                        Maîtriser les conditions et les boucles
+
+                        - switch choisit une action parmi plusieurs valeurs.
+                        - break sort d'une boucle, continue passe au tour suivant.
+                        - for...of parcourt directement les valeurs d'un tableau.
+
+                        Exemple :
+                        const nombres = [1, 2, 3, 4, 5];
+                        for (const nombre of nombres) {
+                            if (nombre % 2 === 0) {
+                                continue;
+                            }
+                            console.log(nombre);
+                        }
+
+                        Mini-défi : affiche la table de multiplication d'un nombre saisi.
+                        """;
+                default -> """
+                        Approfondir les objets et les prototypes
+
+                        - Object.create permet de créer un objet à partir d'un prototype.
+                        - Le prototype d'une classe se définit avec la syntaxe class.
+                        - extends et super réutilisent le comportement d'une classe parente.
+
+                        Exemple :
+                        class Animal {
+                            constructor(nom) {
+                                this.nom = nom;
+                            }
+                        }
+
+                        class Chien extends Animal {
+                            parler() {
+                                return `${this.nom} : Wouf !`;
+                            }
+                        }
+
+                        Mini-défi : crée une classe Compte avec deposer() et retirer().
+                        """;
+            };
+        }
+        return switch (level) {
+            case 1 -> """
+                    Variables, types et affichage
+
+                    let pour une variable modifiable, const pour une valeur fixe :
+                    let age = 20;
+                    const prix = 19.99;
+                    let nom = "Sara";
+                    let actif = true;
+
+                    Afficher une valeur dans la console :
+                    console.log("Bonjour " + nom);
+                    console.log(`Âge : ${age}`);
+
+                    Règles à retenir :
+                    - string, number et boolean sont les types de base.
+                    - const empêche de réaffecter la variable.
+                    - console.log affiche une valeur dans la console.
+                    """;
+            case 2 -> """
+                    Conditions et boucles
+
+                    Une condition exécute du code selon un test :
+                    let note = 14;
+                    if (note >= 10) {
+                        console.log("Réussi");
+                    } else {
+                        console.log("À revoir");
+                    }
+
+                    Une boucle for répète un nombre connu de fois :
+                    for (let i = 1; i <= 5; i++) {
+                        console.log("Tour " + i);
+                    }
+
+                    while répète tant que la condition est vraie :
+                    let n = 0;
+                    while (n < 3) {
+                        n++;
+                    }
+                    """;
+            default -> """
+                    Objets et prototypes
+
+                    Un objet regroupe des propriétés et des méthodes :
+                    const chien = {
+                        nom: "Rex",
+                        aboyer() {
+                            console.log(this.nom + " : Wouf !");
+                        }
+                    };
+                    chien.aboyer();
+
+                    Une classe est une écriture moderne des prototypes :
+                    class Chien {
+                        constructor(nom) {
+                            this.nom = nom;
+                        }
+
+                        aboyer() {
+                            console.log(this.nom + " : Wouf !");
+                        }
+                    }
+
+                    const rex = new Chien("Rex");
+                    rex.aboyer();
+                    """;
+        };
+    }
+
+    private String cppContent(int level, boolean advanced) {
+        if (advanced) {
+            return switch (level) {
+                case 1 -> """
+                        Aller plus loin avec les variables
+
+                        - Choisis des noms explicites : totalCommande plutôt que t.
+                        - Utilise const quand la valeur ne doit plus changer.
+                        - std::cin lit une valeur saisie au clavier.
+
+                        Exemple :
+                        const double TVA = 0.19;
+                        double prixHT = 100;
+                        double prixTTC = prixHT * (1 + TVA);
+                        std::cout << "Prix TTC : " << prixTTC << std::endl;
+
+                        Mini-défi : calcule la moyenne de trois notes et affiche-la.
+                        """;
+                case 2 -> """
+                        Maîtriser les conditions et les boucles
+
+                        - switch choisit une action parmi plusieurs valeurs.
+                        - break sort d'une boucle, continue passe au tour suivant.
+                        - Une boucle do-while s'exécute au moins une fois.
+
+                        Exemple :
+                        for (int i = 1; i <= 10; i++) {
+                            if (i % 2 == 0) {
+                                continue;
+                            }
+                            std::cout << i << std::endl;
+                        }
+
+                        Mini-défi : affiche la table de multiplication d'un nombre saisi.
+                        """;
+                default -> """
+                        Approfondir les classes et l'héritage
+
+                        - private protège les attributs, public expose les méthodes.
+                        - class Chien : public Animal déclare un héritage public.
+                        - Le mot-clé virtual permet de redéfinir une méthode.
+
+                        Exemple :
+                        class Animal {
+                        private:
+                            std::string nom;
+                        public:
+                            Animal(std::string nom) : nom(nom) {}
+                            virtual void parler() const {
+                                std::cout << nom << std::endl;
+                            }
+                        };
+
+                        Mini-défi : crée une classe Compte avec deposer() et retirer().
+                        """;
+            };
+        }
+        return switch (level) {
+            case 1 -> """
+                    Variables, types et affichage
+
+                    C++ demande de préciser le type de chaque variable :
+                    int age = 20;
+                    double prix = 19.99;
+                    std::string nom = "Sara";
+                    bool actif = true;
+
+                    Afficher une valeur dans la console :
+                    std::cout << "Bonjour " << nom << std::endl;
+                    std::cout << "Âge : " << age << std::endl;
+
+                    Règles à retenir :
+                    - int pour les entiers, double pour les décimaux, std::string pour le texte.
+                    - Chaque instruction se termine par un point-virgule.
+                    - std::endl ajoute un retour à la ligne.
+                    """;
+            case 2 -> """
+                    Conditions et boucles
+
+                    Une condition exécute du code selon un test :
+                    int note = 14;
+                    if (note >= 10) {
+                        std::cout << "Réussi" << std::endl;
+                    } else {
+                        std::cout << "À revoir" << std::endl;
+                    }
+
+                    Une boucle for répète un nombre connu de fois :
+                    for (int i = 1; i <= 5; i++) {
+                        std::cout << "Tour " << i << std::endl;
+                    }
+
+                    while répète tant que la condition est vraie :
+                    int n = 0;
+                    while (n < 3) {
+                        n++;
+                    }
+                    """;
+            default -> """
+                    Classes et héritage
+
+                    Une classe regroupe des attributs et des méthodes :
+                    class Chien {
+                    private:
+                        std::string nom;
+                    public:
+                        Chien(std::string nom) : nom(nom) {}
+
+                        void aboyer() const {
+                            std::cout << nom << " : Wouf !" << std::endl;
+                        }
+                    };
+
+                    Créer et utiliser un objet :
+                    Chien rex("Rex");
+                    rex.aboyer();
+                    """;
+        };
     }
     private void seedExercises() {
         for (LanguageInfo language : ProgrammingLanguages.all()) {

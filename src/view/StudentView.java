@@ -49,6 +49,7 @@ import view.components.TopBar;
 import view.components.Ui;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -91,6 +92,7 @@ public class StudentView extends BorderPane {
     private HeartsBar heartsBar;
     private List<CourseInfo> currentCourses = new ArrayList<>();
     private List<ExerciseInfo> currentExercises = new ArrayList<>();
+    private int currentLevel = 1;
 
     public StudentView() {
         this("fr", "Java");
@@ -319,7 +321,9 @@ public class StudentView extends BorderPane {
 
     /* ============================================================= COURSES */
     public void showCourses(List<CourseInfo> courses, int currentLevel) {
+        this.currentLevel = currentLevel;
         currentCourses = new ArrayList<>(courses);
+        currentCourses.sort(Comparator.comparingInt(CourseInfo::level));
         VBox list = Ui.vbox(12);
         if (courses.isEmpty()) {
             list.getChildren().add(Ui.card(Ui.empty(tr(
@@ -408,7 +412,9 @@ public class StudentView extends BorderPane {
 
     /* ========================================================== EXERCISES */
     public void showExercises(List<ExerciseInfo> exercises, int currentLevel) {
+        this.currentLevel = currentLevel;
         currentExercises = new ArrayList<>(exercises);
+        currentExercises.sort(Comparator.comparingInt(ExerciseInfo::level));
         VBox list = Ui.vbox(12);
         if (exercises.isEmpty()) {
             list.getChildren().add(Ui.card(Ui.empty(tr(
@@ -498,13 +504,7 @@ public class StudentView extends BorderPane {
         Button retry = Ui.secondary(tr("Réessayer", "Try again"), "code",
                 () -> showExerciseDetail(exercise));
 
-        ExerciseInfo nextExercise = null;
-        for (int i = 0; i < currentExercises.size(); i++) {
-            if (currentExercises.get(i).id().equals(exercise.id()) && i + 1 < currentExercises.size()) {
-                nextExercise = currentExercises.get(i + 1);
-                break;
-            }
-        }
+        ExerciseInfo nextExercise = nextExerciseAfter(exercise);
         final ExerciseInfo nextExerciseFinal = nextExercise;
 
         Label title = Ui.label(result.correct()
@@ -1012,26 +1012,39 @@ public class StudentView extends BorderPane {
     }
 
     public void showCourseResult(CourseInfo course) {
-        CourseInfo nextCourse = null;
-        for (int i = 0; i < currentCourses.size(); i++) {
-            if (currentCourses.get(i).id().equals(course.id()) && i + 1 < currentCourses.size()) {
-                nextCourse = currentCourses.get(i + 1);
-                break;
-            }
-        }
+        CourseInfo nextCourse = nextCourseAfter(course);
         final CourseInfo next = nextCourse;
 
-        Button nextButton = next != null
-                ? Ui.primary(tr("Cours suivant", "Next course"), "arrow-right", () -> openCourse(next))
-                : Ui.primary(tr("Faire des exercices", "Practice exercises"), "arrow-right", () -> requestNavigate("Exercices"));
+        Button nextButton;
+        if (next != null) {
+            nextButton = Ui.primary(tr("Cours suivant", "Next course"), "arrow-right", () -> openCourse(next));
+        } else if (course.level() >= currentLevel) {
+            nextButton = Ui.primary(tr("Passer le test", "Take the test"), "arrow-right",
+                    () -> requestNavigate("Tests"));
+        } else {
+            nextButton = Ui.primary(tr("Faire des exercices", "Practice exercises"), "arrow-right",
+                    () -> requestNavigate("Exercices"));
+        }
         Button back = Ui.secondary(texts.navCourses(), "arrow-left", () -> requestNavigate("Mes cours"));
+
+        String bannerText;
+        if (next != null) {
+            bannerText = tr("Vous pouvez passer au cours suivant ou vous entraîner avec des exercices.",
+                    "You can move to the next course or practice with exercises.");
+        } else if (course.level() >= currentLevel) {
+            bannerText = tr("Passez le test du niveau " + course.level()
+                            + " pour débloquer le niveau suivant.",
+                    "Take the level " + course.level() + " test to unlock the next level.");
+        } else {
+            bannerText = tr("Vous pouvez vous entraîner avec des exercices.",
+                    "You can practice with exercises.");
+        }
 
         VBox card = Ui.vbox(14,
                 Ui.hbox(12, Icons.icon("check", 26, "#7CB66A"),
                         Ui.label(tr("Cours terminé !", "Course completed!"), "title-xl")),
                 Ui.label(tr("Votre progression a été mise à jour.", "Your progress has been updated."), "body"),
-                Ui.banner(tr("Vous pouvez passer au cours suivant ou vous entraîner avec des exercices.",
-                        "You can move to the next course or practice with exercises."), true),
+                Ui.banner(bannerText, true),
                 Ui.hbox(10, back, nextButton));
         card.getStyleClass().add("card");
         card.setMaxWidth(680);
@@ -1040,6 +1053,85 @@ public class StudentView extends BorderPane {
         page.setPadding(new Insets(40, 34, 34, 34));
         setPage(page);
     }
+    /**
+     * Picks the next course the student can actually open: another unfinished
+     * course of the same level first, then a higher level that is already
+     * unlocked. Never returns a course from a level that is still locked.
+     */
+    private CourseInfo nextCourseAfter(CourseInfo course) {
+        int index = indexOfCourse(course);
+        for (int i = index + 1; i < currentCourses.size(); i++) {
+            CourseInfo candidate = currentCourses.get(i);
+            if (candidate.level() == course.level() && !courseDone(candidate)) {
+                return candidate;
+            }
+        }
+        for (CourseInfo candidate : currentCourses) {
+            if (candidate.level() == course.level() && !courseDone(candidate)
+                    && !candidate.id().equals(course.id())) {
+                return candidate;
+            }
+        }
+        for (CourseInfo candidate : currentCourses) {
+            if (candidate.level() > course.level() && candidate.level() <= currentLevel
+                    && !courseDone(candidate)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private int indexOfCourse(CourseInfo course) {
+        for (int i = 0; i < currentCourses.size(); i++) {
+            CourseInfo candidate = currentCourses.get(i);
+            if (candidate.id() != null && candidate.id().equals(course.id())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private boolean courseDone(CourseInfo course) {
+        return texts.levelDone().equals(course.state());
+    }
+
+    /**
+     * Picks the next exercise the student can actually open, following the same
+     * rule as {@link #nextCourseAfter(CourseInfo)}.
+     */
+    private ExerciseInfo nextExerciseAfter(ExerciseInfo exercise) {
+        int index = indexOfExercise(exercise);
+        for (int i = index + 1; i < currentExercises.size(); i++) {
+            ExerciseInfo candidate = currentExercises.get(i);
+            if (candidate.level() == exercise.level() && !candidate.completed()) {
+                return candidate;
+            }
+        }
+        for (ExerciseInfo candidate : currentExercises) {
+            if (candidate.level() == exercise.level() && !candidate.completed()
+                    && !candidate.id().equals(exercise.id())) {
+                return candidate;
+            }
+        }
+        for (ExerciseInfo candidate : currentExercises) {
+            if (candidate.level() > exercise.level() && candidate.level() <= currentLevel
+                    && !candidate.completed()) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private int indexOfExercise(ExerciseInfo exercise) {
+        for (int i = 0; i < currentExercises.size(); i++) {
+            ExerciseInfo candidate = currentExercises.get(i);
+            if (candidate.id() != null && candidate.id().equals(exercise.id())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     private void completeCourse(CourseInfo course) {
         if (listener != null) {
             listener.onCompleteCourse(course);
