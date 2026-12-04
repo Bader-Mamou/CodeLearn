@@ -11,15 +11,25 @@ import model.StudentProgress;
 public final class HeartsBar extends HBox {
 
     public HeartsBar(int available, long remainingMs) {
+        this(available, StudentProgress.MAX_HEARTS, remainingMs);
+    }
+
+    public HeartsBar(int available, int maxHearts, long remainingMs) {
         super(6);
         setAlignment(Pos.CENTER_LEFT);
-        setHearts(available, remainingMs);
+        setHearts(available, maxHearts, remainingMs);
+    }
+
+    /** Renders the hearts using the default maximum cap. */
+    public void setHearts(int available, long remainingMs) {
+        setHearts(available, StudentProgress.MAX_HEARTS, remainingMs);
     }
 
     /** Renders the hearts, highlighting the ones that have already been refilled. */
-    public void setHearts(int available, long remainingMs) {
+    public void setHearts(int available, int maxHearts, long remainingMs) {
         getChildren().clear();
-        for (int i = 0; i < StudentProgress.MAX_HEARTS; i++) {
+        int total = Math.max(1, maxHearts);
+        for (int i = 0; i < total; i++) {
             boolean full = i < available;
             Node heart = Icons.heart(18, full ? "#E74C3C" : "#6E5F53", full);
             if (full) {

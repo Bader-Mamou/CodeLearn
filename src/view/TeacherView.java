@@ -2,9 +2,13 @@ package view;
 
 import javafx.beans.property.ReadOnlyDoubleWrapper;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.collections.FXCollections;
+import javafx.collections.transformation.FilteredList;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
+import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -14,6 +18,7 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.RadioButton;
+import javafx.scene.control.Spinner;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -25,12 +30,15 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
+import javafx.stage.Screen;
+import javafx.stage.Window;
 import javafx.util.StringConverter;
 import model.ActivityInfo;
 import model.CourseItem;
@@ -43,6 +51,7 @@ import model.TeacherProfileInfo;
 import model.TeacherLevelInfo;
 import model.TeacherQuestion;
 import model.TeacherSummary;
+import model.TestConfig;
 import model.TestQuestion;
 import model.Tone;
 import view.components.Alerts;
@@ -51,7 +60,11 @@ import view.components.TopBar;
 import view.components.Ui;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /** Teacher workspace: dashboard, courses, exercises, levels, tests and follow-up. */
 public class TeacherView extends BorderPane {
@@ -66,37 +79,40 @@ public class TeacherView extends BorderPane {
         void onDeleteCourse(String id);
 
         void onSaveQuestion(String track, int questionIndex, int level, String prompt,
-                            String hint, List<String> options, int correctIndex);
+                            String hint, List<String> options, int correctIndex,
+                            TestConfig config);
+
+        void onSaveTestConfig(String track, int level, int durationMinutes,
+                              int passThreshold, int maxHearts, int heartRefillHours);
 
         void onDeleteQuestion(String track, int questionIndex);
 
         void onSaveExercise(String id, String track, int level, String title,
-                             String description, String difficulty, String expectedKeyword);
+                             String description, String difficulty, String expectedKeyword,
+                             String courseId);
 
         void onDeleteExercise(String id);
 
         void onSaveSubscriptionOffer(boolean free, String price);
 
-        void onSaveLevelSettings(String track, int level, String description, int passThreshold);
+        void onSaveLevelSettings(String track, int level, String title, String description, int passThreshold);
         void onRemoveStudent(String username);
     }
 
     private final TopBar topBar;
     private Listener listener;
+    private final Set<String> expandedLanguages = new LinkedHashSet<>();
+    private final Set<String> expandedLevels = new LinkedHashSet<>();
+    private final Map<String, String> levelActiveSection = new HashMap<>();
+    private Map<String, TestConfig> lastTestConfigs = new HashMap<>();
 
     public TeacherView() {
         getStyleClass().add("app-bg");
         topBar = new TopBar("Enseignant",
-                new String[]{"Tableau de bord", "Gestion des cours", "Niveaux", "Exercices",
-                        "Tests", "Suivi des apprenants", "Mon profil"},
-                new String[]{"Accueil", "Cours", "Niveaux", "Exercices", "Tests", "Suivi",
-                        "Profil"},
-                new String[]{"home", "book", "layers", "code", "clipboard", "users", "user"},
+                new String[]{"Tableau de bord", "Niveaux", "Suivi des apprenants", "Mon profil"},
+                new String[]{"Accueil", "Niveaux", "Suivi", "Profil"},
+                new String[]{"home", "layers", "users", "user"},
                 "Apprendre. Pratiquer. Progresser.", this::requestNavigate, this::requestLogout);
-        // Loi de Hick : grouper les onglets en 3 groupes visuels via des séparateurs
-        // Groupe 1 : Accueil | Groupe 2 : Cours, Niveaux, Exercices, Tests | Groupe 3 : Suivi, Profil
-        topBar.addNavSeparator(0);  // après "Accueil"
-        topBar.addNavSeparator(5);  // après "Tests" (index 5 car le séparateur a décalé)
         setTop(topBar);
         getChildren().add(0, Ui.codeDecorations());
     }
@@ -148,7 +164,7 @@ public class TeacherView extends BorderPane {
         avatar.setMinSize(42, 42);
         avatar.setPrefSize(42, 42);
         avatar.setMaxSize(42, 42);
-        ((Label) avatar.getChildren().get(0)).setStyle("-fx-text-fill: -paper; -fx-font-weight: bold;");
+        ((Label) avatar.getChildren().get(0)).setStyle("-fx-text-fill: white; -fx-font-weight: bold;");
         VBox texts = Ui.vbox(1, Ui.label(name, "title-sm"), Ui.label(role, "muted"));
         HBox box = Ui.hbox(10, avatar, texts);
         box.getStyleClass().add("card-flat");
@@ -177,12 +193,12 @@ public class TeacherView extends BorderPane {
         sub.setWrapText(true);
         sub.setMaxWidth(460);
 
-        Button manage = Ui.button("Gérer mes cours", "wheat-button");
-        manage.setGraphic(Icons.icon("edit", 15, "#2C2420"));
-        manage.setOnAction(e -> requestNavigate("Gestion des cours"));
+        Button manage = Ui.button("Gérer mes niveaux", "wheat-button");
+        manage.setGraphic(Icons.icon("edit", 15, "#1A1210"));
+        manage.setOnAction(e -> requestNavigate("Niveaux"));
 
         Button follow = Ui.button("Suivre les étudiants");
-        follow.setStyle("-fx-background-color: rgba(252,250,245,0.16); -fx-text-fill: -paper;");
+        follow.setStyle("-fx-background-color: rgba(252,250,245,0.16); -fx-text-fill: #F5F0E8;");
         follow.setGraphic(Icons.icon("arrow-right", 15, "#FFFFFF"));
         follow.setOnAction(e -> requestNavigate("Suivi des apprenants"));
 
@@ -252,11 +268,8 @@ public class TeacherView extends BorderPane {
     private VBox quickActions() {
         VBox card = Ui.card(
                 Ui.label("Actions rapides", "title-sm"),
-                Ui.secondary("Créer un cours", "plus", () -> requestNavigate("Gestion des cours")),
-                Ui.secondary("Créer un exercice", "code", () -> requestNavigate("Exercices")),
-                Ui.secondary("Modifier une évaluation", "clipboard",
-                        () -> requestNavigate("Tests")),
-                Ui.secondary("Voir mes niveaux", "layers", () -> requestNavigate("Niveaux")),
+                Ui.secondary("Gérer niveaux & contenus", "layers",
+                        () -> requestNavigate("Niveaux")),
                 Ui.secondary("Suivre les étudiants", "users",
                         () -> requestNavigate("Suivi des apprenants")),
                 Ui.secondary("Configurer mon abonnement", "star",
@@ -273,7 +286,7 @@ public class TeacherView extends BorderPane {
         VBox card = Ui.card(
                 Ui.hbox(10, Icons.icon("book", 17, "#4A7C59"),
                         Ui.label("Mes cours", "title-sm"), Ui.grow(),
-                        Ui.textButton("Tout gérer", () -> requestNavigate("Gestion des cours"))),
+                        Ui.textButton("Tout gérer", () -> requestNavigate("Niveaux"))),
                 Ui.divider());
         if (courses.isEmpty()) {
             card.getChildren().add(Ui.empty("Vous n'avez pas encore créé de cours."));
@@ -311,14 +324,66 @@ public class TeacherView extends BorderPane {
     /* ============================================================= COURSES */
     public void showCourses(List<CourseItem> courses, List<LanguageInfo> languages) {
         TableView<CourseItem> table = courseTable(languages);
-        table.getItems().setAll(courses);
+        FilteredList<CourseItem> filteredCourses = new FilteredList<>(
+                FXCollections.observableArrayList(courses), course -> true);
+        table.setItems(filteredCourses);
+
+        ComboBox<String> courseLanguageFilter = new ComboBox<>();
+        courseLanguageFilter.getItems().add("Tous les langages");
+        courseLanguageFilter.getItems().addAll(languages.stream().map(LanguageInfo::label).toList());
+        courseLanguageFilter.setValue("Tous les langages");
+        courseLanguageFilter.setMaxWidth(Double.MAX_VALUE);
+        courseLanguageFilter.setPrefWidth(180);
+        courseLanguageFilter.getStyleClass().add("field");
+
+        ComboBox<String> courseLevelFilter = new ComboBox<>();
+        courseLevelFilter.getItems().addAll("Tous les niveaux", "1", "2", "3");
+        courseLevelFilter.setValue("Tous les niveaux");
+        courseLevelFilter.setMaxWidth(Double.MAX_VALUE);
+        courseLevelFilter.setPrefWidth(180);
+        courseLevelFilter.getStyleClass().add("field");
+
+        TextField courseSearch = Ui.searchField("Rechercher un titre ou une description…", query -> filteredCourses
+                .setPredicate(course -> matchesCourseFilter(course, query, courseLanguageFilter.getValue(), courseLevelFilter.getValue())));
+        courseLanguageFilter.valueProperty().addListener((observable, oldValue, newValue) -> filteredCourses
+                .setPredicate(course -> matchesCourseFilter(course, courseSearch.getText(), newValue, courseLevelFilter.getValue())));
+        courseLevelFilter.valueProperty().addListener((observable, oldValue, newValue) -> filteredCourses
+                .setPredicate(course -> matchesCourseFilter(course, courseSearch.getText(), courseLanguageFilter.getValue(), newValue)));
+        filteredCourses.setPredicate(course -> matchesCourseFilter(course, courseSearch.getText(), courseLanguageFilter.getValue(), courseLevelFilter.getValue()));
+        HBox filters = Ui.filterBar(courseSearch, courseLanguageFilter, courseLevelFilter);
 
         Button add = Ui.primary("Nouveau cours", "plus", () -> courseDialog(null, languages));
         VBox page = Ui.page("Gestion des cours",
                 "Créez, modifiez et supprimez les cours de vos langages.",
-                add, table);
+                add, filters, table);
         page.setSpacing(16);
         setPage(page);
+    }
+
+    private boolean matchesCourseFilter(CourseItem course, String query, String language, String level) {
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase();
+        if (!normalizedQuery.isEmpty()) {
+            String haystack = (course.title() + " " + course.description()).toLowerCase();
+            if (!haystack.contains(normalizedQuery)) {
+                return false;
+            }
+        }
+        if (language != null && !"Tous les langages".equals(language)) {
+            String courseLanguage = course.track() == null ? "" : ProgrammingLanguages.label(course.track());
+            if (courseLanguage == null || !courseLanguage.equalsIgnoreCase(language)) {
+                return false;
+            }
+        }
+        if (level != null && !"Tous les niveaux".equals(level)) {
+            try {
+                if (course.level() != Integer.parseInt(level)) {
+                    return false;
+                }
+            } catch (NumberFormatException exception) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private TableView<CourseItem> courseTable(List<LanguageInfo> languages) {
@@ -384,6 +449,11 @@ public class TeacherView extends BorderPane {
     }
 
     private void courseDialog(CourseItem existing, List<LanguageInfo> languages) {
+        courseDialog(existing, languages, null, 1);
+    }
+
+    private void courseDialog(CourseItem existing, List<LanguageInfo> languages,
+                              String defaultTrack, int defaultLevel) {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle(existing == null ? "Nouveau cours" : "Modifier le cours");
         dialog.setHeaderText(existing == null ? "Créer un cours" : "Modifier « "
@@ -393,13 +463,15 @@ public class TeacherView extends BorderPane {
         ComboBox<LanguageInfo> track = languageCombo(languages);
         if (existing != null) {
             select(track, existing.track());
+        } else if (defaultTrack != null) {
+            select(track, defaultTrack);
         } else if (!track.getItems().isEmpty()) {
             track.setValue(track.getItems().get(0));
         }
 
         ComboBox<Integer> level = new ComboBox<>();
         level.getItems().setAll(1, 2, 3);
-        level.setValue(existing == null ? 1 : existing.level());
+        level.setValue(existing == null ? defaultLevel : existing.level());
         level.setMaxWidth(Double.MAX_VALUE);
         level.getStyleClass().add("field");
 
@@ -422,98 +494,482 @@ public class TeacherView extends BorderPane {
                 Ui.formField("NIVEAU", level),
                 Ui.formField("TITRE", title),
                 Ui.formField("DESCRIPTION", description),
-                Ui.formField("CONTENU", content));
+                Ui.optionalFormField("CONTENU", content));
         form.setPadding(new Insets(12, 4, 4, 4));
         form.setPrefWidth(460);
 
-        dialog.getDialogPane().setContent(form);
+        dialog.getDialogPane().setContent(centeredContent(form));
         ButtonType save = new ButtonType("Enregistrer", ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
+
+        Node saveButton = dialog.getDialogPane().lookupButton(save);
+        saveButton.addEventFilter(ActionEvent.ACTION, event -> {
+            if (title.getText() == null || title.getText().isBlank()
+                    || description.getText() == null || description.getText().isBlank()) {
+                event.consume();
+                Alerts.error(dialog.getDialogPane(),
+                        "Le titre et la description du cours sont obligatoires.");
+            }
+        });
 
         dialog.showAndWait().ifPresent(result -> {
             if (result == save && listener != null) {
                 LanguageInfo language = track.getValue();
+                String trackCode = language == null ? "" : language.code();
+                expandedLanguages.add(trackCode.toLowerCase());
+                expandedLevels.add(trackCode.toLowerCase() + ":" + level.getValue());
+                levelActiveSection.put(trackCode.toLowerCase() + ":" + level.getValue(), "COURS");
                 listener.onSaveCourse(existing == null ? null : existing.id(),
-                        language == null ? "" : language.code(), level.getValue(),
+                        trackCode, level.getValue(),
                         title.getText(), description.getText(), content.getText());
             }
         });
     }
 
     /* ============================================================== LEVELS */
-    public void showLevels(List<TeacherLevelInfo> levels, List<LanguageInfo> languages) {
-        VBox container = Ui.vbox(18);
-
-        HBox filterBar = Ui.hbox(8);
-        String[] selectedTrack = {"ALL"};
-
-        Runnable render = () -> {
-            container.getChildren().clear();
-            for (LanguageInfo lang : languages) {
-                if (!"ALL".equals(selectedTrack[0])
-                        && !lang.code().equalsIgnoreCase(selectedTrack[0])) {
-                    continue;
-                }
-                List<TeacherLevelInfo> trackLevels = levels.stream()
-                        .filter(l -> l.trackCode().equalsIgnoreCase(lang.code()))
-                        .toList();
-                if (trackLevels.isEmpty()) {
-                    continue;
-                }
-
-                int totalCourses = trackLevels.stream().mapToInt(TeacherLevelInfo::courseCount).sum();
-                int totalExercises = trackLevels.stream().mapToInt(TeacherLevelInfo::exerciseCount).sum();
-                int totalQuestions = trackLevels.stream().mapToInt(TeacherLevelInfo::questionCount).sum();
-                int totalStudents = trackLevels.stream().mapToInt(TeacherLevelInfo::studentCount).sum();
-
-                HBox sectionHeader = Ui.hbox(10,
-                        Ui.badge(lang.label(), "badge-moss"),
-                        Ui.label("Parcours " + lang.label(), "title-md"),
-                        Ui.grow(),
-                        Ui.label(totalCourses + " cours · " + totalExercises + " ex. · "
-                                + totalQuestions + " QCM · " + totalStudents + " étudiants", "muted"));
-
-                HBox row = Ui.hbox(14);
-                for (TeacherLevelInfo level : trackLevels) {
-                    VBox card = teacherLevelCard(level);
-                    HBox.setHgrow(card, Priority.ALWAYS);
-                    row.getChildren().add(card);
-                }
-
-                container.getChildren().addAll(sectionHeader, row);
+    public void showLevels(List<TeacherLevelInfo> levels, List<LanguageInfo> languages,
+                           List<CourseItem> courses, List<ExerciseItem> exercises,
+                           List<TeacherQuestion> questions, Map<String, TestConfig> testConfigs) {
+        this.lastTestConfigs = testConfigs == null ? new HashMap<>() : new HashMap<>(testConfigs);
+        VBox container = Ui.vbox(14);
+        for (LanguageInfo lang : languages) {
+            List<TeacherLevelInfo> trackLevels = levels.stream()
+                    .filter(l -> l.trackCode().equalsIgnoreCase(lang.code()))
+                    .toList();
+            if (trackLevels.isEmpty()) {
+                continue;
             }
-            if (container.getChildren().isEmpty()) {
-                container.getChildren().add(Ui.card(Ui.empty(
-                        "Aucun niveau disponible pour vos langages.")));
+            List<CourseItem> langCourses = courses.stream()
+                    .filter(c -> c.track().equalsIgnoreCase(lang.code()))
+                    .toList();
+            List<ExerciseItem> langExercises = exercises.stream()
+                    .filter(e -> e.track().equalsIgnoreCase(lang.code()))
+                    .toList();
+            List<TeacherQuestion> langQuestions = questions.stream()
+                    .filter(q -> q.track().equalsIgnoreCase(lang.code()))
+                    .toList();
+
+            container.getChildren().add(languageDropdown(
+                    lang, trackLevels, languages, langCourses, langExercises, langQuestions,
+                    this.lastTestConfigs));
+        }
+        if (container.getChildren().isEmpty()) {
+            container.getChildren().add(Ui.card(Ui.empty(
+                    "Aucun niveau disponible pour vos langages.")));
+        }
+
+        setPage(Ui.page("Niveaux",
+                "Sélectionnez un langage puis un niveau pour gérer ses cours, exercices, tests et paramètres.",
+                null, container));
+    }
+
+    private VBox languageDropdown(LanguageInfo lang,
+                                  List<TeacherLevelInfo> trackLevels,
+                                  List<LanguageInfo> allLanguages,
+                                  List<CourseItem> langCourses,
+                                  List<ExerciseItem> langExercises,
+                                  List<TeacherQuestion> langQuestions,
+                                  Map<String, TestConfig> testConfigs) {
+        String langKey = lang.code().toLowerCase();
+        boolean expanded = expandedLanguages.contains(langKey);
+
+        StackPane chevron = new StackPane(
+                Icons.icon(expanded ? "chevron-down" : "chevron-right", 16, "#483A32"));
+        Label summary = Ui.label(
+                trackLevels.size() + " niveaux · " + langCourses.size() + " cours · "
+                        + langExercises.size() + " ex. · " + langQuestions.size() + " QCM",
+                "muted");
+        HBox header = Ui.hbox(10,
+                chevron,
+                Ui.badge(lang.label(), "badge-moss"),
+                Ui.label("Parcours " + lang.label(), "title-md"),
+                Ui.grow(),
+                summary);
+        header.setCursor(Cursor.HAND);
+
+        VBox levelsBox = Ui.vbox(10);
+        levelsBox.setPadding(new Insets(10, 0, 0, 12));
+        for (TeacherLevelInfo level : trackLevels) {
+            List<CourseItem> levelCourses = langCourses.stream()
+                    .filter(c -> c.level() == level.levelNumber())
+                    .toList();
+            List<ExerciseItem> levelExercises = langExercises.stream()
+                    .filter(e -> e.level() == level.levelNumber())
+                    .toList();
+            List<TeacherQuestion> levelQuestions = langQuestions.stream()
+                    .filter(q -> q.question().level() == level.levelNumber())
+                    .toList();
+            TestConfig cfg = testConfigs.getOrDefault(
+                    langKey + ":" + level.levelNumber(), TestConfig.defaults());
+            levelsBox.getChildren().add(levelDropdown(
+                    level, allLanguages, levelCourses, levelExercises, levelQuestions, cfg));
+        }
+        levelsBox.setVisible(expanded);
+        levelsBox.setManaged(expanded);
+
+        header.setOnMouseClicked(e -> {
+            boolean nowExpanded = !expandedLanguages.contains(langKey);
+            if (nowExpanded) {
+                expandedLanguages.add(langKey);
+            } else {
+                expandedLanguages.remove(langKey);
+            }
+            levelsBox.setVisible(nowExpanded);
+            levelsBox.setManaged(nowExpanded);
+            chevron.getChildren().setAll(
+                    Icons.icon(nowExpanded ? "chevron-down" : "chevron-right", 16, "#483A32"));
+        });
+
+        VBox card = Ui.card(header, levelsBox);
+        card.setSpacing(6);
+        return card;
+    }
+
+    private VBox levelDropdown(TeacherLevelInfo level,
+                               List<LanguageInfo> allLanguages,
+                               List<CourseItem> levelCourses,
+                               List<ExerciseItem> levelExercises,
+                               List<TeacherQuestion> levelQuestions,
+                               TestConfig testConfig) {
+        String levelKey = level.trackCode().toLowerCase() + ":" + level.levelNumber();
+        boolean expanded = expandedLevels.contains(levelKey);
+
+        StackPane chevron = new StackPane(
+                Icons.icon(expanded ? "chevron-down" : "chevron-right", 15, "#483A32"));
+        Label statusBadge = level.ready()
+                ? Ui.badge("Complet", "badge-prairie")
+                : Ui.badge("À compléter", "badge-wheat");
+        Label counts = Ui.label(
+                levelCourses.size() + " cours · " + levelExercises.size()
+                        + " ex. · " + levelQuestions.size() + " QCM",
+                "muted");
+
+        HBox header = Ui.hbox(8,
+                chevron,
+                Ui.badge(level.tag(), "badge-moss"),
+                Ui.label(level.name(), "title-sm"),
+                Ui.badge("Seuil " + level.passThreshold() + " %", "badge-muted"),
+                Ui.grow(),
+                counts,
+                statusBadge);
+        header.setCursor(Cursor.HAND);
+
+        Button coursTab = Ui.button("Cours (" + levelCourses.size() + ")", "chip");
+        Button exTab = Ui.button("Exercices (" + levelExercises.size() + ")", "chip");
+        Button testsTab = Ui.button("Tests (" + levelQuestions.size() + ")", "chip");
+        Button settingsTab = Ui.button("Paramètres", "chip");
+        List<Button> tabs = List.of(coursTab, exTab, testsTab, settingsTab);
+        HBox tabBar = Ui.hbox(8, coursTab, exTab, testsTab, settingsTab);
+
+        VBox sectionContent = Ui.vbox(10);
+        Runnable renderSection = () -> {
+            String active = levelActiveSection.getOrDefault(levelKey, "COURS");
+            switch (active) {
+                case "EXERCICES" -> {
+                    activateChip(tabs, exTab);
+                    sectionContent.getChildren().setAll(
+                            levelExercisesSection(level, allLanguages, levelExercises));
+                }
+                case "TESTS" -> {
+                    activateChip(tabs, testsTab);
+                    sectionContent.getChildren().setAll(
+                            levelTestsSection(level, allLanguages, levelQuestions, testConfig));
+                }
+                case "SETTINGS" -> {
+                    activateChip(tabs, settingsTab);
+                    sectionContent.getChildren().setAll(levelSettingsSection(level));
+                }
+                default -> {
+                    activateChip(tabs, coursTab);
+                    sectionContent.getChildren().setAll(
+                            levelCoursesSection(level, allLanguages, levelCourses, levelExercises));
+                }
             }
         };
 
-        Button allChip = Ui.button("Tous (" + languages.size() + ")", "chip", "chip-active");
-        List<Button> chips = new ArrayList<>();
-        chips.add(allChip);
+        coursTab.setOnAction(e -> { levelActiveSection.put(levelKey, "COURS"); renderSection.run(); });
+        exTab.setOnAction(e -> { levelActiveSection.put(levelKey, "EXERCICES"); renderSection.run(); });
+        testsTab.setOnAction(e -> { levelActiveSection.put(levelKey, "TESTS"); renderSection.run(); });
+        settingsTab.setOnAction(e -> { levelActiveSection.put(levelKey, "SETTINGS"); renderSection.run(); });
 
-        allChip.setOnAction(e -> {
-            selectedTrack[0] = "ALL";
-            activateChip(chips, allChip);
-            render.run();
+        renderSection.run();
+
+        VBox body = Ui.vbox(12, Ui.divider(), tabBar, sectionContent);
+        body.setVisible(expanded);
+        body.setManaged(expanded);
+
+        header.setOnMouseClicked(e -> {
+            boolean nowExpanded = !expandedLevels.contains(levelKey);
+            if (nowExpanded) {
+                expandedLevels.add(levelKey);
+            } else {
+                expandedLevels.remove(levelKey);
+            }
+            body.setVisible(nowExpanded);
+            body.setManaged(nowExpanded);
+            chevron.getChildren().setAll(
+                    Icons.icon(nowExpanded ? "chevron-down" : "chevron-right", 15, "#483A32"));
         });
-        filterBar.getChildren().add(allChip);
 
-        for (LanguageInfo lang : languages) {
-            Button chip = Ui.button(lang.label(), "chip");
-            chips.add(chip);
-            chip.setOnAction(e -> {
-                selectedTrack[0] = lang.code();
-                activateChip(chips, chip);
-                render.run();
+        VBox card = Ui.vbox(10, header, body);
+        card.getStyleClass().add("card-sand");
+        card.setMaxWidth(Double.MAX_VALUE);
+        return card;
+    }
+
+    private Node levelCoursesSection(TeacherLevelInfo level, List<LanguageInfo> languages,
+                                     List<CourseItem> courses, List<ExerciseItem> exercises) {
+        HBox top = Ui.hbox(10,
+                Ui.label("Cours du niveau " + level.levelNumber(), "title-sm"),
+                Ui.grow(),
+                Ui.smallSecondary("Nouveau cours", "plus",
+                        () -> courseDialog(null, languages, level.trackCode(), level.levelNumber())));
+        VBox box = Ui.vbox(10, top);
+        if (courses.isEmpty()) {
+            box.getChildren().add(Ui.muted("Aucun cours pour ce niveau."));
+            return box;
+        }
+        for (CourseItem course : courses) {
+            List<ExerciseItem> courseExercises = exercises.stream()
+                    .filter(exercise -> course.id().equals(exercise.courseId()))
+                    .toList();
+
+            Label title = Ui.label(course.title(), "body");
+            title.setStyle("-fx-font-weight: bold;");
+            Label desc = Ui.wrapped(Ui.label(course.description(), "muted"));
+            Button addExercise = Ui.smallSecondary("Ajouter un exercice", "plus",
+                    () -> exerciseDialog(null, languages, course.track(), course.level(),
+                            course.id()));
+            Button edit = Ui.iconButton("edit", "Modifier le cours",
+                    () -> courseDialog(course, languages));
+            Button delete = Ui.iconButton("trash", "Supprimer le cours", () -> {
+                if (Alerts.confirm(TeacherView.this, "Supprimer le cours",
+                        "Supprimer « " + course.title() + " » et ses exercices ? "
+                                + "Cette action est définitive.")) {
+                    if (listener != null) {
+                        listener.onDeleteCourse(course.id());
+                    }
+                }
             });
-            filterBar.getChildren().add(chip);
+            VBox info = Ui.vbox(2, title, desc);
+            HBox.setHgrow(info, Priority.ALWAYS);
+            HBox row = Ui.hbox(10, info,
+                    Ui.badge(courseExercises.size() + (courseExercises.size() > 1
+                            ? " exercices" : " exercice"), "badge-muted"),
+                    addExercise, edit, delete);
+
+            VBox courseCard = Ui.vbox(8, row);
+            if (courseExercises.isEmpty()) {
+                courseCard.getChildren().add(Ui.muted("Aucun exercice lié à ce cours."));
+            } else {
+                VBox exerciseList = Ui.vbox(6);
+                for (ExerciseItem exercise : courseExercises) {
+                    Label exerciseTitle = Ui.label(exercise.title(), "body");
+                    exerciseTitle.setStyle("-fx-font-weight: bold;");
+                    Label exerciseDetail = Ui.wrapped(Ui.label(
+                            exercise.difficulty() + " · " + exercise.description(), "muted"));
+                    Button exerciseEdit = Ui.iconButton("edit", "Modifier l'exercice",
+                            () -> exerciseDialog(exercise, languages));
+                    Button exerciseDelete = Ui.iconButton("trash", "Supprimer l'exercice", () -> {
+                        if (Alerts.confirm(TeacherView.this, "Supprimer l'exercice",
+                                "Supprimer « " + exercise.title() + " » ? "
+                                        + "Cette action est définitive.")) {
+                            if (listener != null) {
+                                listener.onDeleteExercise(exercise.id());
+                            }
+                        }
+                    });
+                    VBox exerciseInfo = Ui.vbox(2, exerciseTitle, exerciseDetail);
+                    HBox.setHgrow(exerciseInfo, Priority.ALWAYS);
+                    HBox exerciseRow = Ui.hbox(10, exerciseInfo, exerciseEdit, exerciseDelete);
+                    exerciseRow.getStyleClass().add("card-sand");
+                    exerciseRow.setPadding(new Insets(8, 12, 8, 12));
+                    exerciseList.getChildren().add(exerciseRow);
+                }
+                courseCard.getChildren().add(exerciseList);
+            }
+            courseCard.getStyleClass().add("card-flat");
+            courseCard.setPadding(new Insets(10, 14, 10, 14));
+            box.getChildren().add(courseCard);
+        }
+        return box;
+    }
+
+    private Node levelExercisesSection(TeacherLevelInfo level, List<LanguageInfo> languages,
+                                       List<ExerciseItem> exercises) {
+        HBox top = Ui.hbox(10,
+                Ui.label("Exercices du niveau " + level.levelNumber(), "title-sm"),
+                Ui.grow(),
+                Ui.smallSecondary("Nouvel exercice", "plus",
+                        () -> exerciseDialog(null, languages, level.trackCode(), level.levelNumber())));
+        VBox box = Ui.vbox(8, top);
+        if (exercises.isEmpty()) {
+            box.getChildren().add(Ui.muted("Aucun exercice pour ce niveau."));
+            return box;
+        }
+        for (ExerciseItem exercise : exercises) {
+            Label title = Ui.label(exercise.title(), "body");
+            title.setStyle("-fx-font-weight: bold;");
+            Label diff = Ui.badge(exercise.difficulty(), "badge-muted");
+            Label detail = Ui.wrapped(Ui.label(
+                    exercise.description() + " · Mot-clé : " + exercise.expectedKeyword(), "muted"));
+            Button edit = Ui.iconButton("edit", "Modifier l'exercice",
+                    () -> exerciseDialog(exercise, languages));
+            Button delete = Ui.iconButton("trash", "Supprimer l'exercice", () -> {
+                if (Alerts.confirm(TeacherView.this, "Supprimer l'exercice",
+                        "Supprimer « " + exercise.title() + " » ? Cette action est définitive.")) {
+                    if (listener != null) {
+                        listener.onDeleteExercise(exercise.id());
+                    }
+                }
+            });
+            HBox titleRow = Ui.hbox(8, title, diff);
+            if (exercise.courseId() != null) {
+                titleRow.getChildren().add(Ui.badge("Cours", "badge-wheat"));
+            }
+            VBox info = Ui.vbox(3, titleRow, detail);
+            HBox.setHgrow(info, Priority.ALWAYS);
+            HBox row = Ui.hbox(10, info, edit, delete);
+            row.getStyleClass().add("card-flat");
+            row.setPadding(new Insets(10, 14, 10, 14));
+            box.getChildren().add(row);
+        }
+        return box;
+    }
+
+    private Node levelTestsSection(TeacherLevelInfo level, List<LanguageInfo> languages,
+                                   List<TeacherQuestion> questions, TestConfig config) {
+        HBox top = Ui.hbox(10,
+                Ui.label("Questions QCM du niveau " + level.levelNumber(), "title-sm"),
+                Ui.grow(),
+                Ui.smallSecondary("Nouvelle question", "plus",
+                        () -> questionDialog(null, languages, level.trackCode(), level.levelNumber())));
+        VBox box = Ui.vbox(8, testCriteriaCard(level, config), top);
+        if (questions.isEmpty()) {
+            box.getChildren().add(Ui.muted("Aucune question QCM pour ce niveau."));
+            return box;
+        }
+        for (TeacherQuestion item : questions) {
+            TestQuestion q = item.question();
+            Label prompt = Ui.wrapped(Ui.label(q.prompt(), "body"));
+            prompt.setStyle("-fx-font-weight: bold;");
+            String answerText = q.correctIndex() >= 0 && q.correctIndex() < q.options().size()
+                    ? (char) ('A' + q.correctIndex()) + ". " + q.options().get(q.correctIndex())
+                    : "";
+            Label answer = Ui.wrapped(Ui.label("Réponse : " + answerText, "muted"));
+            Button edit = Ui.iconButton("edit", "Modifier la question",
+                    () -> questionDialog(item, languages));
+            Button delete = Ui.iconButton("trash", "Supprimer la question",
+                    () -> confirmDeleteQuestion(item));
+            VBox info = Ui.vbox(3, Ui.hbox(8, Ui.badge("Q" + (item.index() + 1), "badge-wheat"), prompt),
+                    answer);
+            HBox.setHgrow(info, Priority.ALWAYS);
+            HBox row = Ui.hbox(10, info, edit, delete);
+            row.getStyleClass().add("card-flat");
+            row.setPadding(new Insets(10, 14, 10, 14));
+            box.getChildren().add(row);
+        }
+        return box;
+    }
+
+    private Node testCriteriaCard(TeacherLevelInfo level, TestConfig config) {
+        ComboBox<Integer> duration = choiceCombo(
+                List.of(1, 2, 5, 10, 15, 20, 30, 45, 60, 90, 120), config.durationMinutes());
+        ComboBox<Integer> threshold = choiceCombo(
+                List.of(10, 20, 30, 40, 50, 60, 70, 75, 80, 90, 100), config.passThreshold());
+        ComboBox<Integer> hearts = choiceCombo(
+                List.of(1, 2, 3, 4, 5, 6, 7, 8, 9, 10), config.maxHearts());
+        ComboBox<Integer> refill = choiceCombo(
+                List.of(1, 2, 3, 4, 6, 8, 12, 18, 24), config.heartRefillHours());
+
+        VBox durationBox = Ui.formField("DURÉE (MINUTES)", duration);
+        VBox thresholdBox = Ui.formField("SEUIL DE RÉUSSITE (%)", threshold);
+        VBox heartsBox = Ui.formField("NOMBRE DE CŒURS", hearts);
+        VBox refillBox = Ui.formField("RECHARGE D'UN CŒUR (HEURES)", refill);
+        for (VBox field : List.of(durationBox, thresholdBox, heartsBox, refillBox)) {
+            HBox.setHgrow(field, Priority.ALWAYS);
+            field.setMaxWidth(Double.MAX_VALUE);
         }
 
-        render.run();
-        setPage(Ui.page("Niveaux",
-                "Suivez le contenu, les étudiants actifs et les paramètres pédagogiques par niveau.",
-                filterBar, container));
+        Button save = Ui.primary("Enregistrer les critères", "check", () -> {
+            if (listener != null) {
+                listener.onSaveTestConfig(level.trackCode(), level.levelNumber(),
+                        duration.getValue(), threshold.getValue(),
+                        hearts.getValue(), refill.getValue());
+            }
+        });
+
+        VBox card = Ui.vbox(12,
+                Ui.hbox(10, Icons.icon("sliders", 17, "#4A7C59"),
+                        Ui.label("Critères du test", "title-sm"), Ui.grow(),
+                        Ui.badge("Niveau " + level.levelNumber(), "badge-moss")),
+                Ui.wrapped(Ui.label("Ces réglages s'appliquent au QCM de ce niveau : durée, "
+                        + "seuil de réussite, cœurs disponibles et temps de recharge.", "muted")),
+                Ui.hbox(12, durationBox, thresholdBox, heartsBox, refillBox),
+                Ui.hbox(0, Ui.grow(), save));
+        card.getStyleClass().add("card-flat");
+        card.setPadding(new Insets(14));
+        return card;
+    }
+
+    private ComboBox<Integer> choiceCombo(List<Integer> values, int value) {
+        ComboBox<Integer> combo = new ComboBox<>();
+        combo.getItems().setAll(values);
+        if (!combo.getItems().contains(value)) {
+            combo.getItems().add(value);
+        }
+        combo.setValue(value);
+        combo.setMaxWidth(Double.MAX_VALUE);
+        combo.getStyleClass().add("field");
+        return combo;
+    }
+
+    private Node levelSettingsSection(TeacherLevelInfo level) {
+        TextField titleField = new TextField(level.name());
+        titleField.setPromptText("Ex. Découverte");
+        titleField.getStyleClass().add("field");
+
+        ComboBox<Integer> threshold = new ComboBox<>();
+        threshold.getItems().setAll(50, 60, 70, 75, 80, 90);
+        if (!threshold.getItems().contains(level.passThreshold())) {
+            threshold.getItems().add(level.passThreshold());
+        }
+        threshold.setValue(level.passThreshold());
+        threshold.setMaxWidth(Double.MAX_VALUE);
+        threshold.getStyleClass().add("field");
+
+        TextArea description = new TextArea(level.description());
+        description.setPromptText("Objectifs et description du niveau");
+        description.setPrefRowCount(2);
+        description.setWrapText(true);
+
+        VBox titleBox = Ui.formField("TITRE DU NIVEAU", titleField);
+        HBox.setHgrow(titleBox, Priority.ALWAYS);
+        VBox thresholdBox = Ui.formField("SEUIL DE RÉUSSITE (%)", threshold);
+        thresholdBox.setMinWidth(190);
+        HBox topFields = Ui.hbox(12, titleBox, thresholdBox);
+
+        Button save = Ui.primary("Enregistrer les paramètres", "check", () -> {
+            if (titleField.getText() == null || titleField.getText().isBlank()) {
+                showError("Le titre du niveau est obligatoire.");
+                return;
+            }
+            if (description.getText() == null || description.getText().isBlank()) {
+                showError("La description du niveau est obligatoire.");
+                return;
+            }
+            if (listener != null) {
+                listener.onSaveLevelSettings(level.trackCode(), level.levelNumber(),
+                        titleField.getText(), description.getText(), threshold.getValue());
+            }
+        });
+
+        VBox box = Ui.vbox(12, topFields,
+                Ui.formField("DESCRIPTION PÉDAGOGIQUE", description),
+                Ui.hbox(0, Ui.grow(), save));
+        box.getStyleClass().add("card-flat");
+        box.setPadding(new Insets(14));
+        return box;
     }
 
     private void activateChip(List<Button> chips, Button active) {
@@ -525,161 +981,124 @@ public class TeacherView extends BorderPane {
         }
     }
 
-    private VBox teacherLevelCard(TeacherLevelInfo level) {
-        Label statusBadge = level.ready()
-                ? Ui.badge("Complet", "badge-prairie")
-                : Ui.badge("À compléter", "badge-wheat");
-
-        HBox top = Ui.hbox(8,
-                Ui.badge(level.tag(), "badge-moss"),
-                Ui.badge("Seuil " + level.passThreshold() + " %", "badge-muted"),
-                Ui.grow(),
-                statusBadge);
-
-        Label name = Ui.label(level.name(), "title-md");
-        Label desc = Ui.label(level.description(), "muted");
-        desc.setWrapText(true);
-        desc.setMinHeight(40);
-
-        HBox statsRow = Ui.hbox(8,
-                levelStatChip("book", level.courseCount() + " cours"),
-                levelStatChip("code", level.exerciseCount() + " ex."),
-                levelStatChip("clipboard", level.questionCount() + " QCM"),
-                levelStatChip("users", level.studentCount() + " ét."));
-
-        int readiness = level.readinessPercent();
-        ProgressBar bar = Ui.progress(readiness, readiness == 100 ? "progress-prairie" : null);
-        HBox readinessRow = Ui.hbox(8,
-                Ui.label("Préparation du niveau", "muted"),
-                Ui.grow(),
-                Ui.label(readiness + " %", "field-label"));
-
-        Button coursesBtn = Ui.smallSecondary("Cours", "book",
-                () -> requestNavigate("Gestion des cours"));
-        Button exercisesBtn = Ui.smallSecondary("Exercices", "code",
-                () -> requestNavigate("Exercices"));
-        Button testsBtn = Ui.smallSecondary("Tests", "clipboard",
-                () -> requestNavigate("Tests"));
-        Button configBtn = Ui.iconButton("sliders", "Configurer le niveau",
-                () -> levelSettingsDialog(level));
-
-        HBox actions = Ui.hbox(6, coursesBtn, exercisesBtn, testsBtn, Ui.grow(), configBtn);
-
-        VBox card = Ui.vbox(10,
-                top, name, desc, Ui.divider(),
-                statsRow, readinessRow, bar,
-                Ui.grow(), actions);
-        card.getStyleClass().add("card");
-        card.setMaxWidth(Double.MAX_VALUE);
-        card.setMinHeight(265);
-        return card;
-    }
-
-    private HBox levelStatChip(String icon, String text) {
-        Label label = Ui.label(text, "muted");
-        label.setStyle("-fx-font-size: 11px; -fx-font-weight: bold;");
-        HBox box = Ui.hbox(5, Icons.icon(icon, 13, "#4A7C59"), label);
-        box.setStyle("-fx-background-color: -sand-soft; -fx-background-radius: 8; -fx-padding: 5 8;");
-        return box;
-    }
-
-    private void levelSettingsDialog(TeacherLevelInfo level) {
-        Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.setTitle("Configurer le niveau");
-        dialog.setHeaderText(level.tag() + " · " + level.trackLabel() + " (" + level.name() + ")");
-        styleDialog(dialog);
-
-        TextArea description = new TextArea(level.description());
-        description.setPromptText("Objectifs et description du niveau");
-        description.setPrefRowCount(4);
-        description.setWrapText(true);
-
-        ComboBox<Integer> threshold = new ComboBox<>();
-        threshold.getItems().setAll(50, 60, 70, 75, 80, 90);
-        if (!threshold.getItems().contains(level.passThreshold())) {
-            threshold.getItems().add(level.passThreshold());
-        }
-        threshold.setValue(level.passThreshold());
-        threshold.setMaxWidth(Double.MAX_VALUE);
-        threshold.getStyleClass().add("field");
-
-        VBox form = Ui.vbox(12,
-                Ui.formField("DESCRIPTION PÉDAGOGIQUE", description),
-                Ui.formField("SEUIL DE RÉUSSITE AU QCM (%)", threshold),
-                Ui.banner("Ces paramètres s'appliquent au niveau " + level.levelNumber()
-                        + " du parcours " + level.trackLabel() + ".", true));
-        form.setPadding(new Insets(12, 4, 4, 4));
-        form.setPrefWidth(460);
-
-        dialog.getDialogPane().setContent(form);
-        ButtonType save = new ButtonType("Enregistrer", ButtonBar.ButtonData.OK_DONE);
-        dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
-
-        Node saveButton = dialog.getDialogPane().lookupButton(save);
-        saveButton.addEventFilter(ActionEvent.ACTION, event -> {
-            if (description.getText() == null || description.getText().isBlank()) {
-                event.consume();
-                Alerts.error(dialog.getDialogPane(), "La description du niveau est obligatoire.");
-            }
-        });
-
-        dialog.showAndWait().ifPresent(result -> {
-            if (result == save && listener != null) {
-                listener.onSaveLevelSettings(level.trackCode(), level.levelNumber(),
-                        description.getText(), threshold.getValue());
-            }
-        });
-    }
-
     /* ========================================================= EVALUATIONS */
     public void showEvaluations(List<TeacherQuestion> questions, List<LanguageInfo> languages) {
+        FilteredList<TeacherQuestion> filteredQuestions = new FilteredList<>(
+                FXCollections.observableArrayList(questions), question -> true);
         VBox list = Ui.vbox(12);
-        if (questions.isEmpty()) {
-            list.getChildren().add(Ui.card(Ui.empty("Aucun test pour le moment. "
-                    + "Créez votre première question.")));
-        }
-        for (TeacherQuestion item : questions) {
-            TestQuestion question = item.question();
-            Label prompt = Ui.label(question.prompt(), "title-md");
-            prompt.setWrapText(true);
-            Label hint = Ui.label(question.hint(), "muted");
-            hint.setWrapText(true);
 
-            VBox options = Ui.vbox(6);
-            for (int i = 0; i < question.options().size(); i++) {
-                boolean correct = i == question.correctIndex();
-                Label option = Ui.label((char) ('A' + i) + ". " + question.options().get(i),
-                        correct ? "body" : "muted");
-                option.setWrapText(true);
-                if (correct) {
-                    option.setStyle("-fx-font-weight: bold; -fx-text-fill: -moss-dark;");
-                }
-                options.getChildren().add(option);
+        ComboBox<String> questionLanguageFilter = new ComboBox<>();
+        questionLanguageFilter.getItems().add("Tous les langages");
+        questionLanguageFilter.getItems().addAll(languages.stream().map(LanguageInfo::label).toList());
+        questionLanguageFilter.setValue("Tous les langages");
+        questionLanguageFilter.setMaxWidth(Double.MAX_VALUE);
+        questionLanguageFilter.setPrefWidth(180);
+        questionLanguageFilter.getStyleClass().add("field");
+
+        ComboBox<String> questionLevelFilter = new ComboBox<>();
+        questionLevelFilter.getItems().addAll("Tous les niveaux", "1", "2", "3");
+        questionLevelFilter.setValue("Tous les niveaux");
+        questionLevelFilter.setMaxWidth(Double.MAX_VALUE);
+        questionLevelFilter.setPrefWidth(180);
+        questionLevelFilter.getStyleClass().add("field");
+
+        TextField questionSearch = Ui.searchField("Rechercher une question ou une réponse…", query -> filteredQuestions
+                .setPredicate(question -> matchesQuestionFilter(question, query,
+                        questionLanguageFilter.getValue(), questionLevelFilter.getValue())));
+        questionLanguageFilter.valueProperty().addListener((observable, oldValue, newValue) -> filteredQuestions
+                .setPredicate(question -> matchesQuestionFilter(question, questionSearch.getText(), newValue,
+                        questionLevelFilter.getValue())));
+        questionLevelFilter.valueProperty().addListener((observable, oldValue, newValue) -> filteredQuestions
+                .setPredicate(question -> matchesQuestionFilter(question, questionSearch.getText(),
+                        questionLanguageFilter.getValue(), newValue)));
+        filteredQuestions.setPredicate(question -> matchesQuestionFilter(question, questionSearch.getText(),
+                questionLanguageFilter.getValue(), questionLevelFilter.getValue()));
+        HBox filters = Ui.filterBar(questionSearch, questionLanguageFilter, questionLevelFilter);
+
+        Runnable renderQuestions = () -> {
+            list.getChildren().clear();
+            if (filteredQuestions.isEmpty()) {
+                list.getChildren().add(Ui.card(Ui.empty("Aucun test pour le moment. "
+                        + "Créez votre première question.")));
             }
+            for (TeacherQuestion item : filteredQuestions) {
+                TestQuestion question = item.question();
+                Label prompt = Ui.label(question.prompt(), "title-md");
+                prompt.setWrapText(true);
+                Label hint = Ui.label(question.hint(), "muted");
+                hint.setWrapText(true);
 
-            Button edit = Ui.iconButton("edit", "Modifier la question",
-                    () -> questionDialog(item, languages));
-            Button delete = Ui.iconButton("trash", "Supprimer la question",
-                    () -> confirmDeleteQuestion(item));
-            HBox actions = Ui.hbox(4, edit, delete);
+                VBox options = Ui.vbox(6);
+                for (int i = 0; i < question.options().size(); i++) {
+                    boolean correct = i == question.correctIndex();
+                    Label option = Ui.label((char) ('A' + i) + ". " + question.options().get(i),
+                            correct ? "body" : "muted");
+                    option.setWrapText(true);
+                    if (correct) {
+                        option.setStyle("-fx-font-weight: bold; -fx-text-fill: -moss-dark;");
+                    }
+                    options.getChildren().add(option);
+                }
 
-            VBox card = Ui.card(
-                    Ui.hbox(8, Ui.badge(item.trackLabel(), "badge-moss"),
-                            Ui.badge("Question " + (item.index() + 1) + " / " + item.total(),
-                                    "badge-wheat"),
-                            Ui.grow(), actions),
-                    prompt, hint, Ui.divider(), options);
-            list.getChildren().add(card);
-        }
+                Button edit = Ui.iconButton("edit", "Modifier la question",
+                        () -> questionDialog(item, languages));
+                Button delete = Ui.iconButton("trash", "Supprimer la question",
+                        () -> confirmDeleteQuestion(item));
+                HBox actions = Ui.hbox(4, edit, delete);
+
+                VBox card = Ui.card(
+                        Ui.hbox(8, Ui.badge(item.trackLabel(), "badge-moss"),
+                                Ui.badge("Question " + (item.index() + 1) + " / " + item.total(),
+                                        "badge-wheat"),
+                                Ui.grow(), actions),
+                        prompt, hint, Ui.divider(), options);
+                list.getChildren().add(card);
+            }
+        };
+        renderQuestions.run();
 
         Button add = Ui.primary("Nouvelle question", "plus",
                 () -> questionDialog(null, languages));
         setPage(Ui.page("Évaluations",
                 "Créez, modifiez et supprimez les questions des tests.",
-                add, list));
+                add, filters, list));
+    }
+
+    private boolean matchesQuestionFilter(TeacherQuestion item, String query, String language, String level) {
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase();
+        if (!normalizedQuery.isEmpty()) {
+            StringBuilder haystack = new StringBuilder(item.question().prompt());
+            for (String option : item.question().options()) {
+                haystack.append(" ").append(option);
+            }
+            if (!haystack.toString().toLowerCase().contains(normalizedQuery)) {
+                return false;
+            }
+        }
+        if (language != null && !"Tous les langages".equals(language)) {
+            String itemLanguage = item.track() == null ? "" : ProgrammingLanguages.label(item.track());
+            if (itemLanguage == null || !itemLanguage.equalsIgnoreCase(language)) {
+                return false;
+            }
+        }
+        if (level != null && !"Tous les niveaux".equals(level)) {
+            try {
+                if (item.question().level() != Integer.parseInt(level)) {
+                    return false;
+                }
+            } catch (NumberFormatException exception) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void questionDialog(TeacherQuestion existing, List<LanguageInfo> languages) {
+        questionDialog(existing, languages, null, 1);
+    }
+
+    private void questionDialog(TeacherQuestion existing, List<LanguageInfo> languages,
+                                String defaultTrack, int defaultLevel) {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle(existing == null ? "Nouvelle question" : "Modifier la question");
         dialog.setHeaderText(existing == null ? "Créer une question de test"
@@ -691,6 +1110,8 @@ public class TeacherView extends BorderPane {
         if (existing != null) {
             select(track, existing.track());
             track.setDisable(true);
+        } else if (defaultTrack != null) {
+            select(track, defaultTrack);
         } else if (!track.getItems().isEmpty()) {
             track.setValue(track.getItems().get(0));
         }
@@ -722,7 +1143,7 @@ public class TeacherView extends BorderPane {
 
         ComboBox<Integer> questionLevel = new ComboBox<>();
         questionLevel.getItems().setAll(1, 2, 3);
-        questionLevel.setValue(existing == null ? 1 : existing.question().level());
+        questionLevel.setValue(existing == null ? defaultLevel : existing.question().level());
         questionLevel.setMaxWidth(Double.MAX_VALUE);
         questionLevel.getStyleClass().add("field");
 
@@ -730,17 +1151,16 @@ public class TeacherView extends BorderPane {
                 Ui.formField("LANGAGE", track),
                 Ui.formField("NIVEAU", questionLevel),
                 Ui.formField("ÉNONCÉ", prompt),
-                Ui.formField("INDICE", hint),
+                Ui.optionalFormField("INDICE", hint),
                 Ui.formField("OPTION 1", optionFields.get(0)),
                 Ui.formField("OPTION 2", optionFields.get(1)),
                 Ui.formField("OPTION 3", optionFields.get(2)),
                 Ui.formField("OPTION 4", optionFields.get(3)),
-                Ui.formField("BONNE RÉPONSE (1 À 4)", correct),
-                Ui.formField("NIVEAU DU TEST", questionLevel));
+                Ui.formField("BONNE RÉPONSE (1 À 4)", correct));
         form.setPadding(new Insets(12, 4, 4, 4));
         form.setPrefWidth(520);
 
-        dialog.getDialogPane().setContent(form);
+        dialog.getDialogPane().setContent(centeredContent(form));
         ButtonType save = new ButtonType("Enregistrer", ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
 
@@ -769,11 +1189,15 @@ public class TeacherView extends BorderPane {
                 showError("Choisissez un langage.");
                 return;
             }
-            listener.onSaveQuestion(language.code(),
+            String trackCode = language.code();
+            expandedLanguages.add(trackCode.toLowerCase());
+            expandedLevels.add(trackCode.toLowerCase() + ":" + questionLevel.getValue());
+            levelActiveSection.put(trackCode.toLowerCase() + ":" + questionLevel.getValue(), "TESTS");
+            listener.onSaveQuestion(trackCode,
                     existing == null ? -1 : existing.index(),
                     questionLevel.getValue(), prompt.getText(), hint.getText(),
                     optionFields.stream().map(TextField::getText).toList(),
-                    correct.getValue() - 1);
+                    correct.getValue() - 1, null);
         });
     }
 
@@ -790,15 +1214,86 @@ public class TeacherView extends BorderPane {
     /* =========================================================== EXERCISES */
     public void showExercises(List<ExerciseItem> exercises, List<LanguageInfo> languages) {
         TableView<ExerciseItem> table = exerciseTable(languages);
-        table.getItems().setAll(exercises);
+        FilteredList<ExerciseItem> filteredExercises = new FilteredList<>(
+                FXCollections.observableArrayList(exercises), exercise -> true);
+        table.setItems(filteredExercises);
+
+        TextField exerciseSearch = new TextField();
+        exerciseSearch.setPromptText("Rechercher un titre, une consigne ou un mot-clé…");
+        exerciseSearch.getStyleClass().add("field");
+        ComboBox<String> exerciseDifficultyFilter = new ComboBox<>();
+        exerciseDifficultyFilter.getItems().addAll("Toutes les difficultés", "Facile", "Moyen", "Difficile");
+        exerciseDifficultyFilter.setValue("Toutes les difficultés");
+        exerciseDifficultyFilter.setMaxWidth(Double.MAX_VALUE);
+        exerciseDifficultyFilter.setPrefWidth(200);
+        exerciseDifficultyFilter.getStyleClass().add("field");
+
+        ComboBox<String> exerciseLevelFilter = new ComboBox<>();
+        exerciseLevelFilter.getItems().addAll("Tous les niveaux", "1", "2", "3");
+        exerciseLevelFilter.setValue("Tous les niveaux");
+        exerciseLevelFilter.setMaxWidth(Double.MAX_VALUE);
+        exerciseLevelFilter.setPrefWidth(180);
+        exerciseLevelFilter.getStyleClass().add("field");
+
+        ComboBox<String> exerciseLanguageFilter = new ComboBox<>();
+        exerciseLanguageFilter.getItems().add("Tous les langages");
+        exerciseLanguageFilter.getItems().addAll(languages.stream().map(LanguageInfo::label).toList());
+        exerciseLanguageFilter.setValue("Tous les langages");
+        exerciseLanguageFilter.setMaxWidth(Double.MAX_VALUE);
+        exerciseLanguageFilter.setPrefWidth(180);
+        exerciseLanguageFilter.getStyleClass().add("field");
+
+        exerciseSearch.textProperty().addListener((observable, oldValue, newValue) -> filteredExercises
+                .setPredicate(exercise -> matchesExerciseFilter(exercise, newValue, exerciseLanguageFilter.getValue(), exerciseLevelFilter.getValue(), exerciseDifficultyFilter.getValue())));
+        exerciseDifficultyFilter.valueProperty().addListener((observable, oldValue, newValue) -> filteredExercises
+                .setPredicate(exercise -> matchesExerciseFilter(exercise, exerciseSearch.getText(), exerciseLanguageFilter.getValue(), exerciseLevelFilter.getValue(), newValue)));
+        exerciseLevelFilter.valueProperty().addListener((observable, oldValue, newValue) -> filteredExercises
+                .setPredicate(exercise -> matchesExerciseFilter(exercise, exerciseSearch.getText(), exerciseLanguageFilter.getValue(), newValue, exerciseDifficultyFilter.getValue())));
+        exerciseLanguageFilter.valueProperty().addListener((observable, oldValue, newValue) -> filteredExercises
+                .setPredicate(exercise -> matchesExerciseFilter(exercise, exerciseSearch.getText(), newValue, exerciseLevelFilter.getValue(), exerciseDifficultyFilter.getValue())));
+        filteredExercises.setPredicate(exercise -> matchesExerciseFilter(exercise, exerciseSearch.getText(), exerciseLanguageFilter.getValue(), exerciseLevelFilter.getValue(), exerciseDifficultyFilter.getValue()));
+        HBox filters = Ui.filterBar(exerciseSearch, exerciseLanguageFilter, exerciseLevelFilter,
+                exerciseDifficultyFilter);
 
         Button add = Ui.primary("Nouvel exercice", "plus",
                 () -> exerciseDialog(null, languages));
         VBox page = Ui.page("Exercices",
                 "Créez, modifiez et supprimez les exercices de vos langages.",
-                add, table);
+                add, filters, table);
         page.setSpacing(16);
         setPage(page);
+    }
+
+    private boolean matchesExerciseFilter(ExerciseItem exercise, String query, String language,
+                                         String level, String difficulty) {
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase();
+        if (!normalizedQuery.isEmpty()) {
+            String haystack = (exercise.title() + " " + exercise.description() + " "
+                    + exercise.expectedKeyword()).toLowerCase();
+            if (!haystack.contains(normalizedQuery)) {
+                return false;
+            }
+        }
+        if (language != null && !"Tous les langages".equals(language)) {
+            String exerciseLanguage = exercise.track() == null ? "" : ProgrammingLanguages.label(exercise.track());
+            if (exerciseLanguage == null || !exerciseLanguage.equalsIgnoreCase(language)) {
+                return false;
+            }
+        }
+        if (level != null && !"Tous les niveaux".equals(level)) {
+            try {
+                if (exercise.level() != Integer.parseInt(level)) {
+                    return false;
+                }
+            } catch (NumberFormatException exception) {
+                return false;
+            }
+        }
+        if (difficulty != null && !"Toutes les difficultés".equals(difficulty)
+                && exercise.difficulty() != null && !exercise.difficulty().equalsIgnoreCase(difficulty)) {
+            return false;
+        }
+        return true;
     }
 
     private TableView<ExerciseItem> exerciseTable(List<LanguageInfo> languages) {
@@ -870,6 +1365,18 @@ public class TeacherView extends BorderPane {
     }
 
     private void exerciseDialog(ExerciseItem existing, List<LanguageInfo> languages) {
+        exerciseDialog(existing, languages, null, 1,
+                existing == null ? null : existing.courseId());
+    }
+
+    private void exerciseDialog(ExerciseItem existing, List<LanguageInfo> languages,
+                                String defaultTrack, int defaultLevel) {
+        exerciseDialog(existing, languages, defaultTrack, defaultLevel, null);
+    }
+
+    private void exerciseDialog(ExerciseItem existing, List<LanguageInfo> languages,
+                                String defaultTrack, int defaultLevel, String courseId) {
+        boolean courseExercise = courseId != null && !courseId.isBlank();
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle(existing == null ? "Nouvel exercice" : "Modifier l'exercice");
         dialog.setHeaderText(existing == null ? "Créer un exercice"
@@ -879,6 +1386,8 @@ public class TeacherView extends BorderPane {
         ComboBox<LanguageInfo> track = languageCombo(languages);
         if (existing != null) {
             select(track, existing.track());
+        } else if (defaultTrack != null) {
+            select(track, defaultTrack);
         } else if (!track.getItems().isEmpty()) {
             track.setValue(track.getItems().get(0));
         }
@@ -894,9 +1403,13 @@ public class TeacherView extends BorderPane {
 
         ComboBox<Integer> level = new ComboBox<>();
         level.getItems().setAll(1, 2, 3);
-        level.setValue(existing == null ? 1 : existing.level());
+        level.setValue(existing == null ? defaultLevel : existing.level());
         level.setMaxWidth(Double.MAX_VALUE);
         level.getStyleClass().add("field");
+        if (courseExercise) {
+            track.setDisable(true);
+            level.setDisable(true);
+        }
 
         ComboBox<String> difficulty = new ComboBox<>();
         difficulty.getItems().setAll("Facile", "Moyen", "Difficile");
@@ -918,10 +1431,14 @@ public class TeacherView extends BorderPane {
                 Ui.formField("MOT-CLÉ ATTENDU DANS LE CODE", expected),
                 Ui.banner("L'étudiant réussit si son code contient ce mot-clé "
                         + "(insensible à la casse).", true));
+        if (courseExercise) {
+            form.getChildren().add(0, Ui.banner(
+                    "Cet exercice sera ajouté au cours sélectionné.", true));
+        }
         form.setPadding(new Insets(12, 4, 4, 4));
         form.setPrefWidth(480);
 
-        dialog.getDialogPane().setContent(form);
+        dialog.getDialogPane().setContent(centeredContent(form));
         ButtonType save = new ButtonType("Enregistrer", ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
 
@@ -945,9 +1462,16 @@ public class TeacherView extends BorderPane {
                 showError("Choisissez un langage.");
                 return;
             }
+            String trackCode = language.code();
+            String linkedCourse = courseExercise ? courseId
+                    : (existing == null ? null : existing.courseId());
+            expandedLanguages.add(trackCode.toLowerCase());
+            expandedLevels.add(trackCode.toLowerCase() + ":" + level.getValue());
+            levelActiveSection.put(trackCode.toLowerCase() + ":" + level.getValue(),
+                    linkedCourse != null ? "COURS" : "EXERCICES");
             listener.onSaveExercise(existing == null ? null : existing.id(),
-                    language.code(), level.getValue(), title.getText(), description.getText(),
-                    difficulty.getValue(), expected.getText());
+                    trackCode, level.getValue(), title.getText(), description.getText(),
+                    difficulty.getValue(), expected.getText(), linkedCourse);
         });
     }
 
@@ -1020,11 +1544,56 @@ public class TeacherView extends BorderPane {
         });
 
         table.getColumns().addAll(name, username, track, progress, last, actions);
-        table.getItems().setAll(students);
+        FilteredList<StudentOverview> filteredStudents = new FilteredList<>(
+                FXCollections.observableArrayList(students), student -> true);
+        table.setItems(filteredStudents);
+
+        ComboBox<String> studentLanguageFilter = new ComboBox<>();
+        studentLanguageFilter.getItems().add("Tous les langages");
+        studentLanguageFilter.getItems().addAll(languagesForFilter(students));
+        studentLanguageFilter.setValue("Tous les langages");
+        studentLanguageFilter.setMaxWidth(Double.MAX_VALUE);
+        studentLanguageFilter.setPrefWidth(180);
+        studentLanguageFilter.getStyleClass().add("field");
+        TextField studentSearch = Ui.searchField("Rechercher un nom ou un identifiant…", query -> filteredStudents
+                .setPredicate(student -> matchesStudentFilter(student, query, studentLanguageFilter.getValue())));
+        studentLanguageFilter.valueProperty().addListener((observable, oldValue, newValue) -> filteredStudents
+                .setPredicate(student -> matchesStudentFilter(student, studentSearch.getText(), newValue)));
+        filteredStudents.setPredicate(student -> matchesStudentFilter(student, studentSearch.getText(), studentLanguageFilter.getValue()));
+        HBox filters = Ui.filterBar(studentSearch, studentLanguageFilter);
 
         setPage(Ui.page("Suivi des apprenants",
                 "La progression et la dernière activité des étudiants abonnés à votre offre.",
-                null, table));
+                null, filters, table));
+    }
+
+    private List<String> languagesForFilter(List<StudentOverview> students) {
+        List<String> labels = new ArrayList<>();
+        for (StudentOverview student : students) {
+            if (student.track() != null && labels.stream().noneMatch(label -> label.equalsIgnoreCase(
+                    ProgrammingLanguages.label(student.track())))) {
+                labels.add(ProgrammingLanguages.label(student.track()));
+            }
+        }
+        return labels;
+    }
+
+    private boolean matchesStudentFilter(StudentOverview student, String query, String language) {
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase();
+        if (!normalizedQuery.isEmpty()) {
+            String haystack = (student.name() + " " + student.username() + " " + student.track()
+                    + " " + student.lastActivity()).toLowerCase();
+            if (!haystack.contains(normalizedQuery)) {
+                return false;
+            }
+        }
+        if (language != null && !"Tous les langages".equals(language)) {
+            String studentLanguage = student.track() == null ? "" : ProgrammingLanguages.label(student.track());
+            if (studentLanguage == null || !studentLanguage.equalsIgnoreCase(language)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /* ============================================================= PROFILE */
@@ -1066,10 +1635,13 @@ public class TeacherView extends BorderPane {
         price.setPromptText("Prix en dinars algériens (DA)");
         price.getStyleClass().add("field");
         price.setDisable(profile.freeSubscription());
+        VBox priceField = Ui.formField("PRIX (DA)", price);
+        Ui.setRequired(priceField, !profile.freeSubscription());
 
         group.selectedToggleProperty().addListener((observable, oldValue, newValue) -> {
             boolean freeSelected = newValue == free;
             price.setDisable(freeSelected);
+            Ui.setRequired(priceField, !freeSelected);
             if (freeSelected) {
                 price.clear();
             }
@@ -1091,7 +1663,7 @@ public class TeacherView extends BorderPane {
                 Ui.wrapped(Ui.label("Choisissez si l'accès à vos cours, exercices et tests "
                         + "est gratuit ou payant.", "muted")),
                 Ui.hbox(20, free, paid),
-                Ui.formField("PRIX (DA)", price),
+                priceField,
                 Ui.banner("Le tarif est affiché aux étudiants avant leur abonnement.", true),
                 save);
         offer.setMaxWidth(Double.MAX_VALUE);
@@ -1144,9 +1716,41 @@ public class TeacherView extends BorderPane {
     private void styleDialog(Dialog<?> dialog) {
         if (getScene() != null) {
             dialog.getDialogPane().getStylesheets().addAll(getScene().getStylesheets());
-            dialog.initOwner(getScene().getWindow());
+            Window owner = getScene().getWindow();
+            if (owner != null) {
+                dialog.initOwner(owner);
+                dialog.setOnShown(event -> centerDialog(dialog, owner));
+            }
         }
         dialog.getDialogPane().getStyleClass().add("app-dialog");
+    }
+
+    /** Keeps a dialog form centered when the dialog pane is wider than the form. */
+    private static StackPane centeredContent(Node content) {
+        if (content instanceof Region region) {
+            region.setMaxWidth(Region.USE_PREF_SIZE);
+        }
+        StackPane wrapper = new StackPane(content);
+        wrapper.setAlignment(Pos.TOP_CENTER);
+        return wrapper;
+    }
+
+    /** Centers a dialog on its owner window and keeps it inside the screen. */
+    private static void centerDialog(Dialog<?> dialog, Window owner) {
+        double width = dialog.getWidth();
+        double height = dialog.getHeight();
+        double x = owner.getX() + (owner.getWidth() - width) / 2;
+        double y = owner.getY() + (owner.getHeight() - height) / 2;
+
+        List<Screen> screens = Screen.getScreensForRectangle(
+                owner.getX(), owner.getY(), owner.getWidth(), owner.getHeight());
+        Screen screen = screens.isEmpty() ? Screen.getPrimary() : screens.get(0);
+        Rectangle2D bounds = screen.getVisualBounds();
+        x = Math.max(bounds.getMinX(), Math.min(x, bounds.getMaxX() - width));
+        y = Math.max(bounds.getMinY(), Math.min(y, bounds.getMaxY() - height));
+
+        dialog.setX(x);
+        dialog.setY(y);
     }
 
     private void requestNavigate(String page) {

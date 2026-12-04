@@ -1,6 +1,9 @@
 package view;
 
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.collections.FXCollections;
+import javafx.collections.transformation.FilteredList;
+import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -67,6 +70,8 @@ public class AdminView extends BorderPane {
         void onEditTeacher(String username, String name, List<String> languages);
 
         void onDeleteTeacher(String username);
+
+        void onAddLanguage(String code, String label);
     }
 
     private final TopBar topBar;
@@ -111,20 +116,13 @@ public class AdminView extends BorderPane {
         }
 
         VBox users = recentUsers(summary.recentUsers());
-        VBox statuses = statusesCard(summary.statuses());
-        HBox top = Ui.hbox(16, users, statuses);
-        HBox.setHgrow(users, Priority.ALWAYS);
-        statuses.setMinWidth(300);
-        statuses.setPrefWidth(320);
-
-        VBox languages = languagesCard(summary.languages());
         VBox quick = quickActions();
-        HBox bottom = Ui.hbox(16, languages, quick);
-        HBox.setHgrow(languages, Priority.ALWAYS);
+        HBox top = Ui.hbox(16, users, quick);
+        HBox.setHgrow(users, Priority.ALWAYS);
         quick.setMinWidth(300);
         quick.setPrefWidth(320);
 
-        VBox page = Ui.page(null, null, null, header, hero, stats, top, bottom);
+        VBox page = Ui.page(null, null, null, header, hero, stats, top);
         page.setSpacing(18);
         page.setPadding(new Insets(0, 34, 34, 34));
         setPage(page);
@@ -133,7 +131,7 @@ public class AdminView extends BorderPane {
     private HBox identity(String name, String role) {
         String initials = initials(name);
         Label initial = Ui.label(initials, "title-sm");
-        initial.setStyle("-fx-text-fill: -paper; -fx-font-weight: bold;");
+        initial.setStyle("-fx-text-fill: white; -fx-font-weight: bold;");
         StackPane avatar = new StackPane(initial);
         avatar.setStyle("-fx-background-color: -moss; -fx-background-radius: 999;");
         avatar.setMinSize(42, 42);
@@ -168,11 +166,11 @@ public class AdminView extends BorderPane {
         sub.setMaxWidth(470);
 
         Button users = Ui.button("Gérer les utilisateurs", "wheat-button");
-        users.setGraphic(Icons.icon("users", 15, "#2C2420"));
+        users.setGraphic(Icons.icon("users", 15, "#1A1210"));
         users.setOnAction(e -> requestNavigate("Utilisateurs"));
 
         Button teachers = Ui.button("Voir les enseignants");
-        teachers.setStyle("-fx-background-color: rgba(252,250,245,0.16); -fx-text-fill: -paper;");
+        teachers.setStyle("-fx-background-color: rgba(252,250,245,0.16); -fx-text-fill: #F5F0E8;");
         teachers.setGraphic(Icons.icon("arrow-right", 15, "#FFFFFF"));
         teachers.setOnAction(e -> requestNavigate("Enseignants"));
 
@@ -269,22 +267,83 @@ public class AdminView extends BorderPane {
         return card;
     }
 
-    private VBox languagesCard(List<LanguageInfo> languages) {
+    private VBox platformLanguagesCard(List<LanguageInfo> languages) {
+        Button add = Ui.secondary("Ajouter un langage", "plus",
+                () -> languageDialog(languages));
+        add.setMaxWidth(Double.MAX_VALUE);
         VBox card = Ui.card(
                 Ui.hbox(10, Icons.icon("layers", 17, "#4A7C59"),
-                        Ui.label("Langages enseignés", "title-sm")),
+                        Ui.label("Langages de la plateforme", "title-sm"), Ui.grow()),
+                Ui.label("Le catalogue des langages que vous pouvez attribuer aux enseignants.",
+                        "muted"),
                 Ui.divider());
         if (languages.isEmpty()) {
-            card.getChildren().add(Ui.empty("Aucun langage n'est enseigné pour le moment."));
+            card.getChildren().add(Ui.empty("Aucun langage dans le catalogue."));
         }
         for (LanguageInfo language : languages) {
             card.getChildren().add(Ui.hbox(10,
                     Ui.toneDot(Tone.GREEN),
-                    Ui.label(language.label(), "body"),
+                    Ui.vbox(1, Ui.label(language.label(), "body"),
+                            Ui.label(language.code(), "muted")),
                     Ui.grow(),
-                    Ui.badge("Disponible", "badge-prairie")));
+                    Ui.badge("Au catalogue", "badge-muted")));
         }
+        card.getChildren().addAll(Ui.divider(), add);
         return card;
+    }
+
+    private void languageDialog(List<LanguageInfo> languages) {
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Nouveau langage");
+        dialog.setHeaderText("Ajouter un langage au catalogue");
+        styleDialog(dialog);
+
+        TextField label = new TextField();
+        label.setPromptText("Nom du langage");
+        label.getStyleClass().add("field");
+
+        TextField code = new TextField();
+        code.setPromptText("Code technique, ex. rust");
+        code.getStyleClass().add("field");
+
+        VBox form = Ui.vbox(12,
+                Ui.formField("NOM DU LANGAGE", label),
+                Ui.formField("CODE", code),
+                Ui.banner("Le langage sera disponible pour les enseignants. "
+                        + "Les étudiants le verront dès qu'un enseignant l'enseignera.", true));
+        form.setPadding(new Insets(12, 4, 4, 4));
+        form.setPrefWidth(430);
+
+        dialog.getDialogPane().setContent(form);
+        ButtonType save = new ButtonType("Ajouter", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
+
+        Node saveButton = dialog.getDialogPane().lookupButton(save);
+        saveButton.addEventFilter(ActionEvent.ACTION, event -> {
+            String labelText = label.getText() == null ? "" : label.getText().trim();
+            String codeText = code.getText() == null ? "" : code.getText().trim();
+            if (labelText.isEmpty() || codeText.isEmpty()) {
+                event.consume();
+                Alerts.error(dialog.getDialogPane(),
+                        "Le nom et le code du langage sont obligatoires.");
+                return;
+            }
+            for (LanguageInfo language : languages) {
+                if (language.code().equalsIgnoreCase(codeText)
+                        || language.label().equalsIgnoreCase(labelText)) {
+                    event.consume();
+                    Alerts.error(dialog.getDialogPane(),
+                            "Ce langage existe déjà dans le catalogue.");
+                    return;
+                }
+            }
+        });
+
+        dialog.showAndWait().ifPresent(result -> {
+            if (result == save && listener != null) {
+                listener.onAddLanguage(code.getText().trim(), label.getText().trim());
+            }
+        });
     }
 
     private VBox quickActions() {
@@ -358,15 +417,63 @@ public class AdminView extends BorderPane {
         });
 
         table.getColumns().addAll(name, username, role, status, actions);
-        table.getItems().setAll(users);
+        FilteredList<UserAccount> filteredUsers = new FilteredList<>(
+                FXCollections.observableArrayList(users), user -> true);
+        table.setItems(filteredUsers);
+
+        ComboBox<String> userRoleFilter = new ComboBox<>();
+        userRoleFilter.getItems().addAll("Tous les rôles", "Étudiant", "Enseignant", "Administrateur");
+        userRoleFilter.setValue("Tous les rôles");
+        userRoleFilter.setMaxWidth(Double.MAX_VALUE);
+        userRoleFilter.setPrefWidth(180);
+        userRoleFilter.getStyleClass().add("field");
+
+        ComboBox<String> userStatusFilter = new ComboBox<>();
+        userStatusFilter.getItems().addAll("Tous les statuts", "Actif", "Inactif");
+        userStatusFilter.setValue("Tous les statuts");
+        userStatusFilter.setMaxWidth(Double.MAX_VALUE);
+        userStatusFilter.setPrefWidth(180);
+        userStatusFilter.getStyleClass().add("field");
+
+        TextField userSearch = Ui.searchField("Rechercher un nom ou un identifiant…", query -> filteredUsers
+                .setPredicate(user -> matchesUserFilter(user, query, userRoleFilter.getValue(), userStatusFilter.getValue())));
+        userRoleFilter.valueProperty().addListener((observable, oldValue, newValue) -> filteredUsers
+                .setPredicate(user -> matchesUserFilter(user, userSearch.getText(), newValue, userStatusFilter.getValue())));
+        userStatusFilter.valueProperty().addListener((observable, oldValue, newValue) -> filteredUsers
+                .setPredicate(user -> matchesUserFilter(user, userSearch.getText(), userRoleFilter.getValue(), newValue)));
+        filteredUsers.setPredicate(user -> matchesUserFilter(user, userSearch.getText(), userRoleFilter.getValue(), userStatusFilter.getValue()));
+        HBox filters = Ui.filterBar(userSearch, userRoleFilter, userStatusFilter);
 
         Button add = Ui.primary("Ajouter un utilisateur", "plus",
                 () -> userDialog(null, tracks, languages));
         VBox page = Ui.page("Utilisateurs",
                 "Créez les comptes, attribuez les rôles et gérez les accès.",
-                add, table);
+                add, filters, table);
         page.setSpacing(16);
         setPage(page);
+    }
+
+    private boolean matchesUserFilter(UserAccount user, String query, String role, String status) {
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase();
+        if (!normalizedQuery.isEmpty()) {
+            String haystack = (user.name() + " " + user.username() + " "
+                    + (user.role() == null ? "" : user.role().label()) + " "
+                    + (user.status() == null ? "" : user.status())).toLowerCase();
+            if (!haystack.contains(normalizedQuery)) {
+                return false;
+            }
+        }
+        if (role != null && !"Tous les rôles".equals(role)) {
+            if (user.role() == null || !user.role().label().equalsIgnoreCase(role)) {
+                return false;
+            }
+        }
+        if (status != null && !"Tous les statuts".equals(status)) {
+            if (user.status() == null || !user.status().equalsIgnoreCase(status)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void userDialog(UserAccount existing, List<LanguageInfo> tracks,
@@ -390,6 +497,10 @@ public class AdminView extends BorderPane {
         PasswordField password = new PasswordField();
         password.setPromptText(editing ? "Laisser vide pour ne pas changer" : "Mot de passe");
         password.getStyleClass().add("field");
+
+        PasswordField confirm = new PasswordField();
+        confirm.setPromptText("Confirmer le mot de passe");
+        confirm.getStyleClass().add("field");
 
         ComboBox<Role> role = new ComboBox<>();
         role.getItems().setAll(Role.values());
@@ -443,10 +554,18 @@ public class AdminView extends BorderPane {
             languagesField.setVisible(existing.role() == Role.TEACHER);
         }
 
-        VBox form = Ui.vbox(12,
+        VBox form = new VBox(12);
+        form.getChildren().addAll(
                 Ui.formField("NOM COMPLET", name),
-                Ui.formField("IDENTIFIANT", username),
-                Ui.formField(editing ? "NOUVEAU MOT DE PASSE" : "MOT DE PASSE", password),
+                Ui.formField("IDENTIFIANT", username));
+        if (editing) {
+            form.getChildren().add(Ui.optionalFormField("NOUVEAU MOT DE PASSE", password));
+        } else {
+            form.getChildren().addAll(
+                    Ui.formField("MOT DE PASSE", password),
+                    Ui.formField("CONFIRMER LE MOT DE PASSE", confirm));
+        }
+        form.getChildren().addAll(
                 Ui.formField("RÔLE", role),
                 trackField,
                 statusField,
@@ -458,6 +577,23 @@ public class AdminView extends BorderPane {
         ButtonType save = new ButtonType(editing ? "Enregistrer" : "Créer",
                 ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
+
+        Node saveButton = dialog.getDialogPane().lookupButton(save);
+        saveButton.addEventFilter(ActionEvent.ACTION, event -> {
+            if (editing) {
+                return;
+            }
+            if (password.getText() == null || password.getText().isBlank()) {
+                event.consume();
+                Alerts.error(dialog.getDialogPane(), "Le mot de passe est obligatoire.");
+                return;
+            }
+            if (!password.getText().equals(confirm.getText())) {
+                event.consume();
+                Alerts.error(dialog.getDialogPane(),
+                        "Les deux mots de passe ne correspondent pas.");
+            }
+        });
 
         dialog.showAndWait().ifPresent(result -> {
             if (result != save || listener == null) {
@@ -535,14 +671,51 @@ public class AdminView extends BorderPane {
         });
 
         table.getColumns().addAll(name, username, assigned, actions);
-        table.getItems().setAll(teachers);
+        FilteredList<TeacherAccount> filteredTeachers = new FilteredList<>(
+                FXCollections.observableArrayList(teachers), teacher -> true);
+        table.setItems(filteredTeachers);
+
+        ComboBox<String> teacherLanguageFilter = new ComboBox<>();
+        teacherLanguageFilter.getItems().add("Tous les langages");
+        teacherLanguageFilter.getItems().addAll(new ArrayList<>(ProgrammingLanguages.all().stream().map(LanguageInfo::label).toList()));
+        teacherLanguageFilter.setValue("Tous les langages");
+        teacherLanguageFilter.setMaxWidth(Double.MAX_VALUE);
+        teacherLanguageFilter.setPrefWidth(180);
+        teacherLanguageFilter.getStyleClass().add("field");
+
+        TextField teacherSearch = Ui.searchField("Rechercher un nom ou un identifiant…", query -> filteredTeachers
+                .setPredicate(teacher -> matchesTeacherFilter(teacher, query, teacherLanguageFilter.getValue())));
+        teacherLanguageFilter.valueProperty().addListener((observable, oldValue, newValue) -> filteredTeachers
+                .setPredicate(teacher -> matchesTeacherFilter(teacher, teacherSearch.getText(), newValue)));
+        filteredTeachers.setPredicate(teacher -> matchesTeacherFilter(teacher, teacherSearch.getText(), teacherLanguageFilter.getValue()));
+        HBox filters = Ui.filterBar(teacherSearch, teacherLanguageFilter);
 
         Button add = Ui.primary("Créer un enseignant", "plus", () -> teacherDialog(null, languages));
         VBox page = Ui.page("Enseignants",
                 "Créez les comptes enseignants et attribuez leurs langages.",
-                add, table);
+                add, filters, table);
         page.setSpacing(16);
         setPage(page);
+    }
+
+    private boolean matchesTeacherFilter(TeacherAccount teacher, String query, String language) {
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase();
+        if (!normalizedQuery.isEmpty()) {
+            String haystack = (teacher.name() + " " + teacher.username()
+                    + " " + String.join(" ", teacher.languages())).toLowerCase();
+            if (!haystack.contains(normalizedQuery)) {
+                return false;
+            }
+        }
+        if (language != null && !"Tous les langages".equals(language)) {
+            boolean assigned = teacher.languages() != null && teacher.languages().stream()
+                    .map(ProgrammingLanguages::label)
+                    .anyMatch(label -> label != null && label.equalsIgnoreCase(language));
+            if (!assigned) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void teacherDialog(TeacherAccount existing, List<LanguageInfo> languages) {
@@ -566,6 +739,10 @@ public class AdminView extends BorderPane {
         password.setPromptText("Mot de passe de connexion");
         password.getStyleClass().add("field");
 
+        PasswordField confirm = new PasswordField();
+        confirm.setPromptText("Confirmer le mot de passe");
+        confirm.getStyleClass().add("field");
+
         VBox languagesBox = Ui.vbox(6);
         List<CheckBox> checks = new ArrayList<>();
         for (LanguageInfo language : languages) {
@@ -584,6 +761,7 @@ public class AdminView extends BorderPane {
         if (!editing) {
             form.getChildren().addAll(
                     Ui.formField("MOT DE PASSE", password),
+                    Ui.formField("CONFIRMER LE MOT DE PASSE", confirm),
                     Ui.banner("Le compte démarre sans cours, exercice ni test : "
                             + "l'enseignant créera son propre contenu.", true));
         }
@@ -595,6 +773,23 @@ public class AdminView extends BorderPane {
         ButtonType save = new ButtonType(editing ? "Enregistrer" : "Créer",
                 ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
+
+        Node saveButton = dialog.getDialogPane().lookupButton(save);
+        saveButton.addEventFilter(ActionEvent.ACTION, event -> {
+            if (editing) {
+                return;
+            }
+            if (password.getText() == null || password.getText().isBlank()) {
+                event.consume();
+                Alerts.error(dialog.getDialogPane(), "Le mot de passe est obligatoire.");
+                return;
+            }
+            if (!password.getText().equals(confirm.getText())) {
+                event.consume();
+                Alerts.error(dialog.getDialogPane(),
+                        "Les deux mots de passe ne correspondent pas.");
+            }
+        });
 
         dialog.showAndWait().ifPresent(result -> {
             if (result != save || listener == null) {
@@ -641,19 +836,12 @@ public class AdminView extends BorderPane {
     }
 
     /* ========================================================= SUPERVISION */
-    public void showSupervision(List<SystemStatus> statuses) {
-        VBox list = Ui.vbox(12);
-        for (SystemStatus status : statuses) {
-            HBox card = Ui.hbox(14,
-                    Ui.toneDot(status.tone()),
-                    Ui.vbox(2,
-                            Ui.label(status.label(), "title-sm"),
-                            Ui.label("État actuel de la plateforme", "muted")),
-                    Ui.grow(),
-                    Ui.toneBadge(status.status(), status.tone()));
-            card.getStyleClass().add("card-flat");
-            list.getChildren().add(card);
-        }
+    public void showSupervision(List<SystemStatus> statuses, List<LanguageInfo> languages) {
+        VBox statusesBox = statusesCard(statuses);
+        VBox languagesBox = platformLanguagesCard(languages);
+        HBox columns = Ui.hbox(16, statusesBox, languagesBox);
+        HBox.setHgrow(statusesBox, Priority.ALWAYS);
+        HBox.setHgrow(languagesBox, Priority.ALWAYS);
 
         Label supervisionNote = Ui.label("Les comptes inactifs ne peuvent pas se connecter. "
                 + "Le dernier administrateur ne peut pas être supprimé.", "muted");
@@ -666,7 +854,7 @@ public class AdminView extends BorderPane {
 
         setPage(Ui.page("Supervision",
                 "Surveillez les comptes, les cours et les langages de la plateforme.",
-                null, list, note));
+                null, columns, note));
     }
 
     /* ============================================================= HELPERS */

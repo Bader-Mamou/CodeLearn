@@ -11,6 +11,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import view.components.Theme;
 import view.components.Ui;
 
 /**
@@ -32,6 +33,7 @@ public class LoginView extends BorderPane {
     private final PasswordField password = new PasswordField();
     private final TextField passwordVisible = new TextField();
     private final Label error = Ui.label("", "error-banner");
+    private StackPane brandMark;
     private Listener listener;
 
     public LoginView() {
@@ -39,7 +41,8 @@ public class LoginView extends BorderPane {
         HBox topBar = new HBox(10);
         topBar.setAlignment(Pos.CENTER_LEFT);
         topBar.setPadding(new Insets(20, 32, 0, 32));
-        topBar.getChildren().add(backButton());
+        topBar.getChildren().addAll(backButton(), Ui.grow(),
+                Theme.themeToggle(this::refreshLogo));
         setTop(topBar);
         setCenter(formPanel());
         getChildren().add(0, Ui.codeDecorations());
@@ -158,13 +161,10 @@ public class LoginView extends BorderPane {
         HBox accountRow = Ui.hbox(12, signup, helpBtn);
         accountRow.setAlignment(Pos.BOTTOM_LEFT);
 
-        StackPane mark = new StackPane(new CodiscoLogo(64));
-        mark.getStyleClass().add("logo-mark");
-        mark.setMinSize(64, 56);
-        mark.setPrefSize(64, 56);
-        mark.setMaxSize(64, 56);
+        brandMark = new StackPane(Theme.logo(88).withEyeTracking());
+        brandMark.getStyleClass().add("logo-mark");
 
-        HBox logoRow = Ui.hbox(0, mark);
+        HBox logoRow = Ui.hbox(0, brandMark);
         logoRow.setAlignment(Pos.CENTER);
 
         VBox card = Ui.vbox(16,
@@ -188,6 +188,12 @@ public class LoginView extends BorderPane {
 
         password.setOnAction(e -> submit());
         return wrapper;
+    }
+
+    private void refreshLogo() {
+        if (brandMark != null) {
+            brandMark.getChildren().setAll(Theme.logo(88).withEyeTracking());
+        }
     }
 
     private void hideError() {

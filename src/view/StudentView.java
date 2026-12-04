@@ -1,5 +1,7 @@
 package view;
 
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -23,6 +25,7 @@ import javafx.scene.shape.Circle;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
+import javafx.util.Duration;
 import javafx.util.StringConverter;
 import model.ActivityInfo;
 import model.CourseInfo;
@@ -37,8 +40,11 @@ import model.Subscription;
 import model.TeacherAccount;
 import model.StreakDay;
 import model.StreakInfo;
+import model.StudentProgress;
 import model.StudentSummary;
 import model.StudentTexts;
+import model.TestAnswer;
+import model.TestConfig;
 import model.TestQuestion;
 import model.TestResult;
 import view.components.Alerts;
@@ -65,6 +71,8 @@ public class StudentView extends BorderPane {
 
         void onOpenCourse(CourseInfo course);
 
+        void onOpenCourseById(String courseId);
+
         void onCompleteCourse(CourseInfo course);
 
         void onOpenExercise(ExerciseInfo exercise);
@@ -73,7 +81,7 @@ public class StudentView extends BorderPane {
 
         void onOpenTest(int level);
 
-        void onSubmitTest(int level, List<Integer> selectedOptions);
+        void onSubmitTest(int level, List<Integer> selectedOptions, boolean timedOut);
 
         void onSaveProfile(String name, String language, String track);
 
@@ -87,12 +95,34 @@ public class StudentView extends BorderPane {
     private final boolean english;
     private final String trackLabel;
     private Listener listener;
-    private int hearts;
+    private int hearts = StudentProgress.MAX_HEARTS;
+    private int maxHearts = StudentProgress.MAX_HEARTS;
     private long heartsRemainingMs;
     private HeartsBar heartsBar;
     private List<CourseInfo> currentCourses = new ArrayList<>();
     private List<ExerciseInfo> currentExercises = new ArrayList<>();
+    private CourseInfo currentCourseDetail;
+    private boolean currentCourseCompleted;
+    private List<ExerciseInfo> currentCourseExercises = new ArrayList<>();
     private int currentLevel = 1;
+
+    /* ----------------------------------------------------------- quiz state */
+    private Timeline quizTimer;
+    private int quizLevel;
+    private TestConfig quizConfig = TestConfig.defaults();
+    private List<TestQuestion> quizQuestions = List.of();
+    private List<Integer> quizAnswers = new ArrayList<>();
+    private int quizIndex;
+    private boolean quizFinished;
+    private long quizSecondsLeft;
+    private Label quizCounter;
+    private Label quizRemaining;
+    private Label quizTimerLabel;
+    private ProgressBar quizProgress;
+    private VBox quizQuestionBox;
+    private Button quizPrev;
+    private Button quizNext;
+    private Button quizSubmit;
 
     public StudentView() {
         this("fr", "Java");
@@ -294,12 +324,12 @@ public class StudentView extends BorderPane {
 
         HBox week = Ui.hbox(8);
         for (StreakDay day : streak.week()) {
-            Color fill = day.completed() ? Theme.MOSS
-                    : day.today() ? Theme.WHEAT : Theme.SAND_DEEP;
-            Circle circle = new Circle(15, fill);
+            Circle circle = new Circle(15);
+            circle.getStyleClass().add(day.completed() ? "streak-done"
+                    : day.today() ? "streak-today" : "streak-idle");
             Label letter = Ui.label(day.label(), "body");
-            letter.setStyle("-fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: "
-                    + (day.completed() ? "#FFFFFF" : "#2C2420") + ";");
+            letter.getStyleClass().add(day.completed() ? "streak-letter-on"
+                    : day.today() ? "streak-letter-today" : "streak-letter");
             StackPane marker = new StackPane(circle, letter);
             VBox item = Ui.vbox(5, marker, Ui.label(day.label(), "muted-soft"));
             item.setAlignment(Pos.CENTER);
@@ -324,53 +354,100 @@ public class StudentView extends BorderPane {
         this.currentLevel = currentLevel;
         currentCourses = new ArrayList<>(courses);
         currentCourses.sort(Comparator.comparingInt(CourseInfo::level));
-        VBox list = Ui.vbox(12);
-        if (courses.isEmpty()) {
-            list.getChildren().add(Ui.card(Ui.empty(tr(
-                    "Aucun cours n'est disponible pour " + trackLabel + " pour le moment.",
-                    "No courses are available for " + trackLabel + " yet."))));
-        } else {
-            int maxLevel = courses.stream().mapToInt(CourseInfo::level).max().orElse(3);
-            for (int level = 1; level <= Math.max(3, maxLevel); level++) {
-                int lvl = level;
-                List<CourseInfo> levelCourses = courses.stream()
-                        .filter(c -> c.level() == lvl).toList();
-                if (levelCourses.isEmpty()) {
-                    continue;
-                }
-                list.getChildren().add(Ui.label(tr("Niveau ", "Level ") + level, "title-md"));
-                for (CourseInfo course : levelCourses) {
-                    Label title = Ui.label(course.title(), "title-sm");
-                    Label desc = Ui.label(course.description(), "muted");
-                    desc.setWrapText(true);
-                    VBox texts = Ui.vbox(4, title, desc);
 
-                    Button open = course.level() > currentLevel
-                            ? Ui.secondary(this.texts.locked(), "lock", () -> {
-                            })
-                            : Ui.secondary(tr("Ouvrir", "Open"), "arrow-right", () -> openCourse(course));
-                    if (course.level() > currentLevel) {
-                        open.setDisable(true);
+        ComboBox<String> courseLevelFilter = new ComboBox<>();
+        courseLevelFilter.getItems().addAll("Tous les niveaux", "1", "2", "3");
+        courseLevelFilter.setValue("Tous les niveaux");
+        courseLevelFilter.setMaxWidth(Double.MAX_VALUE);
+        courseLevelFilter.setPrefWidth(180);
+        courseLevelFilter.getStyleClass().add("field");
+
+        HBox filters = Ui.filterBar();
+        TextField courseSearch = Ui.searchField("Rechercher un titre ou une description…", query -> {
+        });
+        Runnable renderCourses = () -> {
+            List<CourseInfo> visibleCourses = currentCourses.stream()
+                    .filter(course -> matchesStudentCourseFilter(course, courseSearch.getText(),
+                            courseLevelFilter.getValue()))
+                    .toList();
+            VBox newList = Ui.vbox(12);
+            newList.getChildren().add(filters);
+            if (visibleCourses.isEmpty()) {
+                newList.getChildren().add(Ui.card(Ui.empty(tr(
+                        "Aucun cours n'est disponible pour " + trackLabel + " pour le moment.",
+                        "No courses are available for " + trackLabel + " yet."))));
+            } else {
+                int maxLevel = visibleCourses.stream().mapToInt(CourseInfo::level).max().orElse(3);
+                for (int level = 1; level <= Math.max(3, maxLevel); level++) {
+                    int lvl = level;
+                    List<CourseInfo> levelCourses = visibleCourses.stream()
+                            .filter(c -> c.level() == lvl).toList();
+                    if (levelCourses.isEmpty()) {
+                        continue;
                     }
-                    open.getStyleClass().add("small-button");
+                    newList.getChildren().add(Ui.label(tr("Niveau ", "Level ") + level, "title-md"));
+                    for (CourseInfo course : levelCourses) {
+                        Label title = Ui.label(course.title(), "title-sm");
+                        Label desc = Ui.label(course.description(), "muted");
+                        desc.setWrapText(true);
+                        VBox texts = Ui.vbox(4, title, desc);
 
-                    HBox row = Ui.hbox(14, texts, Ui.grow(),
-                            Ui.badge(tr("Niveau ", "Level ") + course.level(), "badge-wheat"),
-                            Ui.toneBadge(course.state(), course.tone()), open);
-                    row.getStyleClass().add("card-flat");
-                    list.getChildren().add(row);
+                        Button open = course.level() > currentLevel
+                                ? Ui.secondary(this.texts.locked(), "lock", () -> {
+                                })
+                                : Ui.secondary(tr("Ouvrir", "Open"), "arrow-right", () -> openCourse(course));
+                        if (course.level() > currentLevel) {
+                            open.setDisable(true);
+                        }
+                        open.getStyleClass().add("small-button");
+
+                        HBox row = Ui.hbox(14, texts, Ui.grow(),
+                                Ui.badge(tr("Niveau ", "Level ") + course.level(), "badge-wheat"),
+                                Ui.toneBadge(course.state(), course.tone()), open);
+                        row.getStyleClass().add("card-flat");
+                        newList.getChildren().add(row);
+                    }
                 }
             }
-        }
-
-        VBox page = Ui.page(texts.navCourses(),
-                tr("Votre parcours " + trackLabel + ", du premier pas aux concepts avancés.",
-                        "Your " + trackLabel + " path, from first steps to advanced concepts."),
-                null, list);
-        setPage(page);
+            VBox page = Ui.page(texts.navCourses(),
+                    tr("Votre parcours " + trackLabel + ", du premier pas aux concepts avancés.",
+                            "Your " + trackLabel + " path, from first steps to advanced concepts."),
+                    null, newList);
+            setPage(page);
+        };
+        courseLevelFilter.valueProperty().addListener((observable, oldValue, newValue) -> renderCourses.run());
+        courseSearch.textProperty().addListener((observable, oldValue, newValue) -> renderCourses.run());
+        filters.getChildren().addAll(courseSearch, courseLevelFilter);
+        renderCourses.run();
     }
 
-    public void showCourseDetail(CourseInfo course, boolean completed) {
+    private boolean matchesStudentCourseFilter(CourseInfo course, String query, String level) {
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase();
+        if (!normalizedQuery.isEmpty()) {
+            String haystack = (course.title() + " " + course.description()).toLowerCase();
+            if (!haystack.contains(normalizedQuery)) {
+                return false;
+            }
+        }
+        if (level != null && !"Tous les niveaux".equals(level)) {
+            try {
+                if (course.level() != Integer.parseInt(level)) {
+                    return false;
+                }
+            } catch (NumberFormatException exception) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public void showCourseDetail(CourseInfo course, boolean completed,
+                                 List<ExerciseInfo> exercises) {
+        this.currentCourseDetail = course;
+        this.currentCourseCompleted = completed;
+        this.currentCourseExercises = exercises == null
+                ? new ArrayList<>() : new ArrayList<>(exercises);
+
         Button back = Ui.secondary(texts.navCourses(), "arrow-left",
                 () -> requestNavigate("Mes cours"));
 
@@ -387,8 +464,39 @@ public class StudentView extends BorderPane {
         if (course.content() != null && !course.content().isBlank()) {
             Label contentLabel = Ui.label(course.content(), "body");
             contentLabel.setWrapText(true);
-            content.getChildren().add(Ui.vbox(4, Ui.label(tr("Contenu", "Content"), "field-label"), contentLabel));
+            content.getChildren().add(Ui.vbox(4,
+                    Ui.label(tr("Contenu", "Content"), "field-label"), contentLabel));
         }
+
+        VBox courseExercises = Ui.vbox(8);
+        if (currentCourseExercises.isEmpty()) {
+            courseExercises.getChildren().add(Ui.muted(tr(
+                    "Aucun exercice n'est encore lié à ce cours.",
+                    "No exercise is attached to this course yet.")));
+        } else {
+            for (ExerciseInfo exercise : currentCourseExercises) {
+                Label exerciseTitle = Ui.label(exercise.title(), "title-sm");
+                Label exerciseDesc = Ui.label(exercise.description(), "muted");
+                exerciseDesc.setWrapText(true);
+                Button open = Ui.secondary(tr("Ouvrir", "Open"), "arrow-right",
+                        () -> openExercise(exercise));
+                open.getStyleClass().add("small-button");
+
+                HBox row = Ui.hbox(12,
+                        Ui.vbox(3, exerciseTitle, exerciseDesc), Ui.grow(),
+                        Ui.toneBadge(exercise.difficulty(), exercise.tone()),
+                        exercise.completed()
+                                ? Ui.badge(texts.levelDone(), "badge-prairie")
+                                : Ui.badge(tr("À faire", "To do"), "badge-muted"),
+                        open);
+                row.getStyleClass().add("card-flat");
+                row.setPadding(new Insets(10, 12, 10, 12));
+                courseExercises.getChildren().add(row);
+            }
+        }
+        content.getChildren().add(Ui.vbox(6,
+                Ui.label(tr("Exercices du cours", "Course exercises"), "field-label"),
+                courseExercises));
 
         if (completed) {
             content.getChildren().add(Ui.banner(tr(
@@ -406,6 +514,7 @@ public class StudentView extends BorderPane {
         card.setMaxWidth(760);
 
         VBox page = Ui.page(null, null, back, card);
+        page.setAlignment(Pos.TOP_CENTER);
         page.setPadding(new Insets(28, 34, 34, 34));
         setPage(page);
     }
@@ -415,55 +524,114 @@ public class StudentView extends BorderPane {
         this.currentLevel = currentLevel;
         currentExercises = new ArrayList<>(exercises);
         currentExercises.sort(Comparator.comparingInt(ExerciseInfo::level));
-        VBox list = Ui.vbox(12);
-        if (exercises.isEmpty()) {
-            list.getChildren().add(Ui.card(Ui.empty(tr(
-                    "Aucun exercice n'est disponible pour " + trackLabel + " pour le moment.",
-                    "No exercises are available for " + trackLabel + " yet."))));
-        } else {
-            int maxLevel = exercises.stream().mapToInt(ExerciseInfo::level).max().orElse(3);
-            for (int level = 1; level <= Math.max(3, maxLevel); level++) {
-                int lvl = level;
-                List<ExerciseInfo> levelExercises = exercises.stream()
-                        .filter(e -> e.level() == lvl).toList();
-                if (levelExercises.isEmpty()) {
-                    continue;
-                }
-                list.getChildren().add(Ui.label(tr("Niveau ", "Level ") + level, "title-md"));
-                for (ExerciseInfo exercise : levelExercises) {
-                    Label title = Ui.label(exercise.title(), "title-sm");
-                    Label desc = Ui.label(exercise.description(), "muted");
-                    desc.setWrapText(true);
-                    VBox texts = Ui.vbox(4, title, desc);
-                    Button open = exercise.level() > currentLevel
-                            ? Ui.secondary(this.texts.locked(), "lock", () -> {
-                            })
-                            : Ui.secondary(tr("Ouvrir", "Open"), "arrow-right", () -> openExercise(exercise));
-                    if (exercise.level() > currentLevel) {
-                        open.setDisable(true);
-                    }
-                    open.getStyleClass().add("small-button");
+        ComboBox<String> exerciseLevelFilter = new ComboBox<>();
+        exerciseLevelFilter.getItems().addAll("Tous les niveaux", "1", "2", "3");
+        exerciseLevelFilter.setValue("Tous les niveaux");
+        exerciseLevelFilter.setMaxWidth(Double.MAX_VALUE);
+        exerciseLevelFilter.setPrefWidth(180);
+        exerciseLevelFilter.getStyleClass().add("field");
 
-                    HBox row = Ui.hbox(14, texts, Ui.grow(),
-                            Ui.badge(tr("Niveau ", "Level ") + exercise.level(), "badge-wheat"),
-                            Ui.toneBadge(exercise.difficulty(), exercise.tone()),
-                            exercise.completed() ? Ui.badge(this.texts.levelDone(), "badge-prairie") : new Region(),
-                            open);
-                    row.getStyleClass().add("card-flat");
-                    list.getChildren().add(row);
+        ComboBox<String> exerciseDifficultyFilter = new ComboBox<>();
+        exerciseDifficultyFilter.getItems().addAll("Toutes les difficultés", "Facile", "Moyen", "Difficile");
+        exerciseDifficultyFilter.setValue("Toutes les difficultés");
+        exerciseDifficultyFilter.setMaxWidth(Double.MAX_VALUE);
+        exerciseDifficultyFilter.setPrefWidth(200);
+        exerciseDifficultyFilter.getStyleClass().add("field");
+
+        HBox filters = Ui.filterBar();
+        TextField exerciseSearch = Ui.searchField("Rechercher un titre, une consigne ou un mot-clé…", query -> {
+        });
+        Runnable renderExercises = () -> {
+            List<ExerciseInfo> visibleExercises = currentExercises.stream()
+                    .filter(exercise -> matchesStudentExerciseFilter(exercise, exerciseSearch.getText(),
+                            exerciseLevelFilter.getValue(), exerciseDifficultyFilter.getValue()))
+                    .toList();
+            VBox newList = Ui.vbox(12);
+            newList.getChildren().add(filters);
+            if (visibleExercises.isEmpty()) {
+                newList.getChildren().add(Ui.card(Ui.empty(tr(
+                        "Aucun exercice n'est disponible pour " + trackLabel + " pour le moment.",
+                        "No exercises are available for " + trackLabel + " yet."))));
+            } else {
+                int maxLevel = visibleExercises.stream().mapToInt(ExerciseInfo::level).max().orElse(3);
+                for (int level = 1; level <= Math.max(3, maxLevel); level++) {
+                    int lvl = level;
+                    List<ExerciseInfo> levelExercises = visibleExercises.stream()
+                            .filter(e -> e.level() == lvl).toList();
+                    if (levelExercises.isEmpty()) {
+                        continue;
+                    }
+                    newList.getChildren().add(Ui.label(tr("Niveau ", "Level ") + level, "title-md"));
+                    for (ExerciseInfo exercise : levelExercises) {
+                        Label title = Ui.label(exercise.title(), "title-sm");
+                        Label desc = Ui.label(exercise.description(), "muted");
+                        desc.setWrapText(true);
+                        VBox texts = Ui.vbox(4, title, desc);
+                        Button open = exercise.level() > currentLevel
+                                ? Ui.secondary(this.texts.locked(), "lock", () -> {
+                                })
+                                : Ui.secondary(tr("Ouvrir", "Open"), "arrow-right", () -> openExercise(exercise));
+                        if (exercise.level() > currentLevel) {
+                            open.setDisable(true);
+                        }
+                        open.getStyleClass().add("small-button");
+
+                        HBox row = Ui.hbox(14, texts, Ui.grow(),
+                                exercise.courseId() != null
+                                        ? Ui.badge(tr("Cours", "Course"), "badge-wheat")
+                                        : new Region(),
+                                Ui.badge(tr("Niveau ", "Level ") + exercise.level(), "badge-wheat"),
+                                Ui.toneBadge(exercise.difficulty(), exercise.tone()),
+                                exercise.completed() ? Ui.badge(this.texts.levelDone(), "badge-prairie") : new Region(),
+                                open);
+                        row.getStyleClass().add("card-flat");
+                        newList.getChildren().add(row);
+                    }
                 }
             }
-        }
+            VBox page = Ui.page(texts.navExercises(),
+                    tr("Mettez la théorie en pratique avec des exercices corrigés.",
+                            "Put theory into practice with graded exercises."),
+                    null, newList);
+            setPage(page);
+        };
+        exerciseLevelFilter.valueProperty().addListener((observable, oldValue, newValue) -> renderExercises.run());
+        exerciseDifficultyFilter.valueProperty().addListener((observable, oldValue, newValue) -> renderExercises.run());
+        exerciseSearch.textProperty().addListener((observable, oldValue, newValue) -> renderExercises.run());
+        filters.getChildren().addAll(exerciseSearch, exerciseLevelFilter, exerciseDifficultyFilter);
+        renderExercises.run();
+    }
 
-        setPage(Ui.page(texts.navExercises(),
-                tr("Mettez la théorie en pratique avec des exercices corrigés.",
-                        "Put theory into practice with graded exercises."),
-                null, list));
+    private boolean matchesStudentExerciseFilter(ExerciseInfo exercise, String query, String level, String difficulty) {
+        String normalizedQuery = query == null ? "" : query.trim().toLowerCase();
+        if (!normalizedQuery.isEmpty()) {
+            String haystack = (exercise.title() + " " + exercise.description() + " " + exercise.expectedKeyword()).toLowerCase();
+            if (!haystack.contains(normalizedQuery)) {
+                return false;
+            }
+        }
+        if (level != null && !"Tous les niveaux".equals(level)) {
+            try {
+                if (exercise.level() != Integer.parseInt(level)) {
+                    return false;
+                }
+            } catch (NumberFormatException exception) {
+                return false;
+            }
+        }
+        if (difficulty != null && !"Toutes les difficultés".equals(difficulty)
+                && exercise.difficulty() != null && !exercise.difficulty().equalsIgnoreCase(difficulty)) {
+            return false;
+        }
+        return true;
     }
 
     public void showExerciseDetail(ExerciseInfo exercise) {
-        Button back = Ui.secondary(texts.navExercises(), "arrow-left",
-                () -> requestNavigate("Exercices"));
+        Button back = exercise.courseId() != null
+                ? Ui.secondary(tr("Retour au cours", "Back to course"), "arrow-left",
+                        () -> openCourseById(exercise.courseId()))
+                : Ui.secondary(texts.navExercises(), "arrow-left",
+                        () -> requestNavigate("Exercices"));
 
         Label title = Ui.label(exercise.title(), "title-xl");
         Label desc = Ui.label(exercise.description(), "body");
@@ -488,23 +656,31 @@ public class StudentView extends BorderPane {
                         Ui.badge(tr("Niveau ", "Level ") + exercise.level(), "badge-wheat"),
                         Ui.badge(exercise.difficulty(), "badge-wheat")),
                 title, desc, Ui.divider(),
-                Ui.label(tr("Votre code", "Your code"), "field-label"),
-                editor, check);
+                Ui.formField(tr("Votre code", "Your code"), editor), check);
         card.getStyleClass().add("card");
         card.setMaxWidth(820);
 
         VBox page = Ui.page(null, null, back, card);
+        page.setAlignment(Pos.TOP_CENTER);
         page.setPadding(new Insets(28, 34, 34, 34));
         setPage(page);
     }
 
     public void showExerciseResult(ExerciseInfo exercise, TestResult result) {
-        Button back = Ui.secondary(texts.navExercises(), "arrow-left",
-                () -> requestNavigate("Exercices"));
+        boolean fromCourse = exercise.courseId() != null
+                && currentCourseDetail != null
+                && exercise.courseId().equals(currentCourseDetail.id());
+        Button back = exercise.courseId() != null
+                ? Ui.secondary(tr("Retour au cours", "Back to course"), "arrow-left",
+                        () -> openCourseById(exercise.courseId()))
+                : Ui.secondary(texts.navExercises(), "arrow-left",
+                        () -> requestNavigate("Exercices"));
         Button retry = Ui.secondary(tr("Réessayer", "Try again"), "code",
                 () -> showExerciseDetail(exercise));
 
-        ExerciseInfo nextExercise = nextExerciseAfter(exercise);
+        ExerciseInfo nextExercise = fromCourse
+                ? nextCourseExerciseAfter(exercise)
+                : nextExerciseAfter(exercise);
         final ExerciseInfo nextExerciseFinal = nextExercise;
 
         Label title = Ui.label(result.correct()
@@ -532,6 +708,7 @@ public class StudentView extends BorderPane {
         card.setMaxWidth(680);
 
         VBox page = Ui.page(null, null, null, card);
+        page.setAlignment(Pos.TOP_CENTER);
         page.setPadding(new Insets(40, 34, 34, 34));
         setPage(page);
     }
@@ -559,6 +736,12 @@ public class StudentView extends BorderPane {
     }
 
     private VBox testCard(LevelTestInfo test) {
+        TestConfig cfg = test.config();
+        HBox details = Ui.hbox(8,
+                Ui.badge(tr("Durée ", "Duration ") + cfg.durationMinutes() + " min", "badge-muted"),
+                Ui.badge(cfg.maxHearts() + tr(" cœurs", " hearts"), "badge-muted"),
+                Ui.badge(tr("Seuil ", "Pass ") + cfg.passThreshold() + " %", "badge-muted"),
+                Ui.badge(tr("Recharge ", "Refill ") + cfg.heartRefillHours() + " h", "badge-muted"));
         VBox content = Ui.vbox(10,
                 Ui.hbox(8, Ui.badge(tr("Niveau ", "Level ") + test.level(), "badge-moss"),
                         Ui.badge(tr("QCM", "Quiz"), "badge-wheat"), Ui.grow(),
@@ -568,6 +751,7 @@ public class StudentView extends BorderPane {
                 Ui.label(test.questionCount() + tr(" questions - Meilleur score : ",
                         " questions - Best score: ")
                         + test.bestScore() + " %", "muted"),
+                details,
                 Ui.divider());
         Button action = test.unlocked()
                 ? Ui.secondary(test.passed() ? tr("Refaire le test", "Retake test")
@@ -588,83 +772,225 @@ public class StudentView extends BorderPane {
         }
     }
 
-    public void showTest(int level, List<TestQuestion> questions) {
+    public void showTest(int level, List<TestQuestion> questions, TestConfig config) {
+        stopQuizTimer();
+        this.quizConfig = config == null ? TestConfig.defaults() : config;
+        this.quizLevel = level;
+        this.maxHearts = quizConfig.maxHearts();
         if (questions.isEmpty()) {
             setPage(Ui.page("Tests",
-                    "Aucun test n'est disponible pour ce niveau pour le moment.",
-                    heartsBar(), Ui.card(Ui.empty("Votre enseignant n'a pas encore publié un test."))));
+                    tr("Aucun test n'est disponible pour ce niveau pour le moment.",
+                            "No test is available for this level yet."),
+                    heartsBar(quizConfig.maxHearts()),
+                    Ui.card(Ui.empty(tr("Votre enseignant n'a pas encore publié de test.",
+                            "Your teacher has not published a test yet.")))));
             return;
         }
-        VBox list = Ui.vbox(14);
-        List<ToggleGroup> groups = new ArrayList<>();
 
-        for (int q = 0; q < questions.size(); q++) {
-            TestQuestion question = questions.get(q);
-            Label prompt = Ui.label(question.prompt(), "title-md");
-            prompt.setWrapText(true);
-            Label hint = Ui.label(question.hint(), "muted");
-            hint.setWrapText(true);
-
-            ToggleGroup group = new ToggleGroup();
-            groups.add(group);
-            VBox options = Ui.vbox(8);
-            for (int i = 0; i < question.options().size(); i++) {
-                RadioButton radio = new RadioButton(question.options().get(i));
-                radio.setToggleGroup(group);
-                radio.setUserData(i);
-                radio.setWrapText(true);
-                radio.setMaxWidth(Double.MAX_VALUE);
-                radio.setStyle("-fx-background-color: -paper; -fx-border-color: -sand-deep; "
-                        + "-fx-border-radius: 11; -fx-background-radius: 11; -fx-padding: 12 14;");
-                options.getChildren().add(radio);
-            }
-
-            VBox card = Ui.vbox(14,
-                    Ui.hbox(8,
-                            Ui.badge("Question " + (q + 1) + " / " + questions.size(),
-                                    "badge-moss"),
-                            Ui.badge("QCM", "badge-wheat")),
-                    prompt, hint, Ui.divider(), options);
-            card.getStyleClass().add("card");
-            card.setMaxWidth(820);
-            list.getChildren().add(card);
+        this.quizQuestions = new ArrayList<>(questions);
+        this.quizAnswers = new ArrayList<>();
+        for (int i = 0; i < questions.size(); i++) {
+            quizAnswers.add(-1);
         }
+        this.quizIndex = 0;
+        this.quizFinished = false;
 
-        Button validate = Ui.primary(tr("Valider mes réponses", "Submit answers"), "check", () -> {
-            List<Integer> selected = new ArrayList<>();
-            for (int i = 0; i < groups.size(); i++) {
-                var toggle = groups.get(i).getSelectedToggle();
-                if (toggle == null) {
-                    showError(tr("Répondez à toutes les questions avant de valider.",
-                            "Please answer all questions before submitting."));
-                    return;
-                }
-                selected.add((int) toggle.getUserData());
-            }
-            if (listener != null) {
-                listener.onSubmitTest(level, selected);
+        quizCounter = Ui.badge("", "badge-moss");
+        quizRemaining = Ui.label("", "muted");
+        quizProgress = Ui.progress(0);
+        Ui.fillWidth(quizProgress);
+
+        quizTimerLabel = Ui.label("", "title-sm", "timer-label");
+        HBox timerBox = Ui.hbox(6, Icons.icon("clock", 16, "#4A7C59"), quizTimerLabel);
+        timerBox.setStyle("-fx-background-color: -paper; -fx-border-color: -sand-deep; "
+                + "-fx-border-radius: 999; -fx-background-radius: 999; -fx-padding: 7 12;");
+
+        quizQuestionBox = Ui.vbox(12);
+
+        quizPrev = Ui.secondary(tr("Précédent", "Previous"), "arrow-left", () -> {
+            if (quizIndex > 0) {
+                quizIndex--;
+                renderQuizQuestion();
             }
         });
-        validate.setMaxWidth(Double.MAX_VALUE);
+        quizNext = Ui.primary(tr("Suivant", "Next"), "arrow-right", () -> {
+            if (quizIndex < quizQuestions.size() - 1) {
+                quizIndex++;
+                renderQuizQuestion();
+            }
+        });
+        quizSubmit = Ui.primary(tr("Terminer le test", "Finish test"), "check",
+                () -> submitQuiz(false));
 
-        Button back = Ui.secondary(texts.navTests(), "arrow-left",
+        HBox navigation = Ui.hbox(10, quizPrev, Ui.grow(), quizNext, quizSubmit);
+        HBox status = Ui.hbox(10, quizCounter, quizRemaining, Ui.grow(), timerBox);
+        VBox card = Ui.vbox(16,
+                status,
+                quizProgress,
+                Ui.divider(),
+                quizQuestionBox,
+                Ui.divider(),
+                navigation);
+        card.getStyleClass().add("card");
+        card.setMaxWidth(860);
+
+        Button quit = Ui.secondary(tr("Quitter", "Quit"), "arrow-left",
                 () -> requestNavigate("Tests"));
-        setPage(Ui.page(texts.navTests(),
-                tr("QCM du niveau " + level + " : " + questions.size()
-                                + " questions, 60 % requis pour réussir.",
-                        "Level " + level + " quiz: " + questions.size()
-                                + " questions, 60% required to pass."),
-                Ui.hbox(12, heartsBar(), back), list, validate));
+
+        VBox page = Ui.page(
+                tr("Test du niveau " + level, "Level " + level + " test"),
+                tr(questions.size() + " questions · " + quizConfig.durationMinutes()
+                                + " min · seuil de réussite " + quizConfig.passThreshold() + " %",
+                        questions.size() + " questions · " + quizConfig.durationMinutes()
+                                + " min · " + quizConfig.passThreshold() + "% required to pass"),
+                Ui.hbox(12, heartsBar(quizConfig.maxHearts()), quit),
+                card);
+        page.setAlignment(Pos.TOP_CENTER);
+        renderQuizQuestion();
+        setPage(page);
+        startQuizTimer(quizConfig.durationMinutes());
     }
 
-    public void showTestResult(int level, TestResult result, List<TestQuestion> questions) {
-        Button retry = Ui.secondary(tr("Refaire le test", "Retake test"), "code", () -> showTest(level, questions));
+    /** Renders the current quiz question and updates the navigation controls. */
+    private void renderQuizQuestion() {
+        if (quizQuestionBox == null || quizQuestions.isEmpty()) {
+            return;
+        }
+        TestQuestion question = quizQuestions.get(quizIndex);
+        Label prompt = Ui.label(question.prompt(), "title-md");
+        prompt.setWrapText(true);
+
+        ToggleGroup group = new ToggleGroup();
+        VBox options = Ui.vbox(8);
+        for (int i = 0; i < question.options().size(); i++) {
+            RadioButton radio = new RadioButton((char) ('A' + i) + ". "
+                    + question.options().get(i));
+            radio.setToggleGroup(group);
+            radio.setUserData(i);
+            radio.setWrapText(true);
+            radio.setMaxWidth(Double.MAX_VALUE);
+            radio.setStyle("-fx-background-color: -paper; -fx-border-color: -sand-deep; "
+                    + "-fx-border-radius: 11; -fx-background-radius: 11; -fx-padding: 12 14;");
+            if (quizAnswers.get(quizIndex) == i) {
+                radio.setSelected(true);
+            }
+            options.getChildren().add(radio);
+        }
+        group.selectedToggleProperty().addListener((observable, oldToggle, newToggle) -> {
+            if (newToggle != null) {
+                quizAnswers.set(quizIndex, (int) newToggle.getUserData());
+                updateQuizStatus();
+            }
+        });
+
+        quizQuestionBox.getChildren().clear();
+        quizQuestionBox.getChildren().add(prompt);
+        if (question.hint() != null && !question.hint().isBlank()) {
+            Label hint = Ui.label(question.hint(), "muted");
+            hint.setWrapText(true);
+            quizQuestionBox.getChildren().add(hint);
+        }
+        quizQuestionBox.getChildren().addAll(Ui.divider(), options);
+
+        boolean last = quizIndex == quizQuestions.size() - 1;
+        quizPrev.setDisable(quizIndex == 0);
+        quizNext.setVisible(!last);
+        quizNext.setManaged(!last);
+        quizSubmit.setVisible(last);
+        quizSubmit.setManaged(last);
+        updateQuizStatus();
+    }
+
+    private void updateQuizStatus() {
+        if (quizCounter == null || quizQuestions.isEmpty()) {
+            return;
+        }
+        int total = quizQuestions.size();
+        int answered = 0;
+        for (int answer : quizAnswers) {
+            if (answer >= 0) {
+                answered++;
+            }
+        }
+        int left = Math.max(0, total - quizIndex - 1);
+        quizCounter.setText(tr("Question " + (quizIndex + 1) + " / " + total,
+                "Question " + (quizIndex + 1) + " of " + total));
+        quizRemaining.setText(tr(left + " restante" + (left > 1 ? "s" : "")
+                        + " · " + answered + "/" + total + " répondue" + (answered > 1 ? "s" : ""),
+                left + " left · " + answered + "/" + total + " answered"));
+        quizProgress.setProgress((quizIndex + 1) / (double) total);
+    }
+
+    private void startQuizTimer(int durationMinutes) {
+        quizSecondsLeft = Math.max(1, durationMinutes) * 60L;
+        updateQuizTimer();
+        quizTimer = new Timeline(new KeyFrame(Duration.seconds(1), event -> {
+            quizSecondsLeft--;
+            updateQuizTimer();
+            if (quizSecondsLeft <= 0) {
+                stopQuizTimer();
+                submitQuiz(true);
+            }
+        }));
+        quizTimer.setCycleCount(Timeline.INDEFINITE);
+        quizTimer.play();
+    }
+
+    private void updateQuizTimer() {
+        if (quizTimerLabel == null) {
+            return;
+        }
+        long seconds = Math.max(0, quizSecondsLeft);
+        quizTimerLabel.setText(String.format("%02d:%02d", seconds / 60, seconds % 60));
+        quizTimerLabel.getStyleClass().remove("timer-label-warning");
+        if (seconds <= 60) {
+            quizTimerLabel.getStyleClass().add("timer-label-warning");
+        }
+    }
+
+    private void submitQuiz(boolean timedOut) {
+        if (quizQuestions.isEmpty() || quizFinished) {
+            return;
+        }
+        if (!timedOut) {
+            int firstUnanswered = -1;
+            for (int i = 0; i < quizAnswers.size(); i++) {
+                if (quizAnswers.get(i) < 0) {
+                    firstUnanswered = i;
+                    break;
+                }
+            }
+            if (firstUnanswered >= 0) {
+                quizIndex = firstUnanswered;
+                renderQuizQuestion();
+                showError(tr("Répondez à toutes les questions avant de terminer le test.",
+                        "Please answer every question before finishing the test."));
+                return;
+            }
+        }
+        quizFinished = true;
+        stopQuizTimer();
+        if (listener != null) {
+            listener.onSubmitTest(quizLevel, new ArrayList<>(quizAnswers), timedOut);
+        }
+    }
+
+    private void stopQuizTimer() {
+        if (quizTimer != null) {
+            quizTimer.stop();
+            quizTimer = null;
+        }
+    }
+
+    public void showTestResult(int level, TestResult result) {
+        Button retry = Ui.secondary(tr("Refaire le test", "Retake test"), "code",
+                () -> openTest(level));
         Button back = Ui.secondary(texts.navHome(), "arrow-left",
                 () -> requestNavigate("Accueil"));
 
         Label score = Ui.label(result.score() + "%", "value-xl");
-        score.setStyle("-fx-font-size: 44px; -fx-text-fill: "
-                + (result.correct() ? "#4A7C59" : "#E5A93C") + ";");
+        score.getStyleClass().add(result.correct() ? "score-pass" : "score-fail");
+        score.setStyle("-fx-font-size: 44px;");
         Label title = Ui.label(result.correct()
                         ? tr("Test réussi !", "Test passed!")
                         : tr("Test échoué", "Test failed"),
@@ -672,16 +998,100 @@ public class StudentView extends BorderPane {
         Label message = Ui.label(result.message(), "body");
         message.setWrapText(true);
 
-        VBox card = Ui.vbox(14,
+        VBox summary = Ui.vbox(14,
                 Ui.hbox(18, score, Ui.vbox(4, title, message)),
                 Ui.divider(),
                 Ui.hbox(10, retry, back));
-        card.getStyleClass().add("card");
-        card.setMaxWidth(680);
+        summary.getStyleClass().add("card");
+        summary.setMaxWidth(820);
 
-        VBox page = Ui.page(null, null, heartsBar(), card);
+        VBox content = Ui.vbox(16, summary);
+        content.setAlignment(Pos.TOP_CENTER);
+        if (!result.answers().isEmpty()) {
+            content.getChildren().add(testReviewCard(result));
+        }
+
+        VBox page = Ui.page(null, null, heartsBar(), content);
+        page.setAlignment(Pos.TOP_CENTER);
         page.setPadding(new Insets(40, 34, 34, 34));
         setPage(page);
+    }
+
+    /** Detailed review showing the student's answers and the correct ones. */
+    private VBox testReviewCard(TestResult result) {
+        int correctCount = 0;
+        for (TestAnswer answer : result.answers()) {
+            if (answer.correct()) {
+                correctCount++;
+            }
+        }
+
+        VBox list = Ui.vbox(10);
+        for (TestAnswer answer : result.answers()) {
+            list.getChildren().add(testReviewRow(answer));
+        }
+
+        VBox card = Ui.vbox(12,
+                Ui.hbox(10,
+                        Ui.label(tr("Corrigé du test", "Test review"), "title-md"),
+                        Ui.grow(),
+                        Ui.badge(correctCount + " / " + result.answers().size()
+                                        + tr(" correctes", " correct"),
+                                correctCount == result.answers().size()
+                                        ? "badge-prairie" : "badge-wheat")),
+                Ui.divider(),
+                list);
+        card.getStyleClass().add("card");
+        card.setMaxWidth(820);
+        return card;
+    }
+
+    private VBox testReviewRow(TestAnswer answer) {
+        Label status;
+        if (!answer.answered()) {
+            status = Ui.badge(tr("Sans réponse", "Unanswered"), "badge-wheat");
+        } else if (answer.correct()) {
+            status = Ui.badge(tr("Correcte", "Correct"), "badge-prairie");
+        } else {
+            status = Ui.badge(tr("Incorrecte", "Incorrect"), "badge-coffee");
+        }
+
+        Label prompt = Ui.label(answer.prompt(), "body");
+        prompt.setWrapText(true);
+
+        VBox details = Ui.vbox(4);
+        if (answer.answered()) {
+            Label selected = Ui.label(tr("Votre réponse : ", "Your answer: ")
+                    + optionLetter(answer.selectedIndex()) + ". " + answer.selectedText(), "body");
+            selected.setWrapText(true);
+            if (!answer.correct()) {
+                selected.getStyleClass().add("answer-wrong");
+            }
+            details.getChildren().add(selected);
+        } else {
+            details.getChildren().add(Ui.label(
+                    tr("Vous n'avez pas répondu à cette question.",
+                            "You did not answer this question."), "muted"));
+        }
+        if (!answer.correct()) {
+            Label expected = Ui.label(tr("Bonne réponse : ", "Correct answer: ")
+                    + optionLetter(answer.correctIndex()) + ". " + answer.correctText(), "body");
+            expected.setWrapText(true);
+            expected.getStyleClass().add("answer-correct");
+            details.getChildren().add(expected);
+        }
+
+        HBox header = Ui.hbox(10,
+                Ui.label(tr("Question ", "Question ") + (answer.index() + 1), "field-label"),
+                Ui.grow(), status);
+        VBox row = Ui.vbox(6, header, prompt, details);
+        row.getStyleClass().add("card-flat");
+        row.setPadding(new Insets(10, 12, 10, 12));
+        return row;
+    }
+
+    private static String optionLetter(int index) {
+        return index >= 0 && index < 26 ? String.valueOf((char) ('A' + index)) : "?";
     }
 
     /* ============================================================ PROGRESS */
@@ -994,12 +1404,14 @@ public class StudentView extends BorderPane {
 
     /* ============================================================= HELPERS */
     private void requestNavigate(String page) {
+        stopQuizTimer();
         if (listener != null) {
             listener.onNavigate(page);
         }
     }
 
     private void requestLogout() {
+        stopQuizTimer();
         if (listener != null) {
             listener.onLogout();
         }
@@ -1050,6 +1462,7 @@ public class StudentView extends BorderPane {
         card.setMaxWidth(680);
 
         VBox page = Ui.page(null, null, null, card);
+        page.setAlignment(Pos.TOP_CENTER);
         page.setPadding(new Insets(40, 34, 34, 34));
         setPage(page);
     }
@@ -1122,6 +1535,18 @@ public class StudentView extends BorderPane {
         return null;
     }
 
+    /** Next exercise inside the course currently displayed, if any. */
+    private ExerciseInfo nextCourseExerciseAfter(ExerciseInfo exercise) {
+        for (int i = 0; i < currentCourseExercises.size(); i++) {
+            ExerciseInfo candidate = currentCourseExercises.get(i);
+            if (candidate.id() != null && candidate.id().equals(exercise.id())) {
+                return i + 1 < currentCourseExercises.size()
+                        ? currentCourseExercises.get(i + 1) : null;
+            }
+        }
+        return null;
+    }
+
     private int indexOfExercise(ExerciseInfo exercise) {
         for (int i = 0; i < currentExercises.size(); i++) {
             ExerciseInfo candidate = currentExercises.get(i);
@@ -1144,6 +1569,12 @@ public class StudentView extends BorderPane {
         }
     }
 
+    private void openCourseById(String courseId) {
+        if (listener != null) {
+            listener.onOpenCourseById(courseId);
+        }
+    }
+
     public void showInfo(String message) {
         Alerts.info(this, message);
     }
@@ -1153,21 +1584,27 @@ public class StudentView extends BorderPane {
     }
 
     /** Refreshes the hearts displayed in the tests pages. */
-    public void refreshHearts(int available, long remainingMs) {
+    public void refreshHearts(int available, int maxHearts, long remainingMs) {
         this.hearts = available;
+        this.maxHearts = Math.max(1, maxHearts);
         this.heartsRemainingMs = remainingMs;
         if (heartsBar != null) {
-            heartsBar.setHearts(available, remainingMs);
+            heartsBar.setHearts(available, this.maxHearts, remainingMs);
         }
     }
 
     /** Builds the hearts row shown in the Tests header after the latest refresh. */
     private HeartsBar heartsBar() {
-        heartsBar = new HeartsBar(hearts, heartsRemainingMs);
+        return heartsBar(maxHearts);
+    }
+
+    private HeartsBar heartsBar(int max) {
+        heartsBar = new HeartsBar(hearts, Math.max(1, max), heartsRemainingMs);
         return heartsBar;
     }
 
     private void setPage(Node page) {
+        stopQuizTimer();
         setCenter(Ui.scroll(page));
     }
 }

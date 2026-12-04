@@ -1,15 +1,17 @@
 package view.components;
 
+import javafx.collections.FXCollections;
+import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Dialog;
-import view.CodiscoLogo;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ProgressIndicator;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.Priority;
@@ -27,6 +29,9 @@ import javafx.scene.text.Text;
 import model.ActivityInfo;
 import model.StatInfo;
 import model.Tone;
+
+import java.util.List;
+import java.util.function.Consumer;
 
 /** Small factory methods shared by every JavaFX view. */
 public final class Ui {
@@ -73,6 +78,24 @@ public final class Ui {
         box.setAlignment(Pos.CENTER_LEFT);
         box.setFillHeight(true);
         return box;
+    }
+
+    /** Search field wired to a consumer whenever its text changes. */
+    public static TextField searchField(String prompt, Consumer<String> onChange) {
+        TextField field = new TextField();
+        field.setPromptText(prompt);
+        field.getStyleClass().add("field");
+        field.setPrefWidth(280);
+        field.textProperty().addListener((observable, oldValue, newValue) ->
+                onChange.accept(newValue == null ? "" : newValue));
+        return field;
+    }
+
+    /** Row used to group search fields and filters on every filtered screen. */
+    public static HBox filterBar(Node... children) {
+        HBox bar = hbox(12, children);
+        bar.getStyleClass().add("filter-bar");
+        return bar;
     }
 
     public static HBox row(Node... children) {
@@ -147,7 +170,7 @@ public final class Ui {
     public static Button danger(String text, String icon, Runnable action) {
         Button button = button(text, "danger-button");
         if (icon != null) {
-            button.setGraphic(Icons.icon(icon, 15, "#2C2420"));
+            button.setGraphic(Icons.icon(icon, 15, "#C0392B"));
             button.setGraphicTextGap(7);
         }
         button.setOnAction(e -> action.run());
@@ -184,7 +207,8 @@ public final class Ui {
     }
 
     public static Node toneDot(Tone tone) {
-        Circle circle = new Circle(4.5, Theme.toneColor(tone));
+        Circle circle = new Circle(4.5);
+        circle.getStyleClass().add(Theme.toneDotClass(tone));
         StackPane holder = new StackPane(circle);
         holder.setMinSize(10, 10);
         holder.setPrefSize(10, 10);
@@ -206,20 +230,49 @@ public final class Ui {
     }
 
     public static VBox formField(String labelText, Node field) {
+        return formField(labelText, field, true);
+    }
+
+    /** Same as {@link #formField(String, Node)} without the required marker. */
+    public static VBox optionalFormField(String labelText, Node field) {
+        return formField(labelText, field, false);
+    }
+
+    public static VBox formField(String labelText, Node field, boolean required) {
         Label label = label(labelText, "field-label");
-        VBox box = vbox(6, label, field);
+        Label star = label("*", "field-label", "required-star");
+        star.setVisible(required);
+        star.setManaged(required);
+        HBox labelRow = hbox(3, label, star);
+        labelRow.setAlignment(Pos.CENTER_LEFT);
+        VBox box = vbox(6, labelRow, field);
         if (field instanceof Region region) {
             region.setMaxWidth(Double.MAX_VALUE);
         }
         return box;
     }
 
+    /** Shows or hides the required marker of a field built with {@link #formField}. */
+    public static void setRequired(VBox field, boolean required) {
+        if (field == null) {
+            return;
+        }
+        for (Node child : field.getChildren()) {
+            if (child instanceof HBox row) {
+                for (Node node : row.getChildren()) {
+                    if (node.getStyleClass().contains("required-star")) {
+                        node.setVisible(required);
+                        node.setManaged(required);
+                    }
+                }
+            }
+        }
+    }
+
     public static VBox banner(String message, boolean success) {
         Label label = wrapped(label(message, "body"));
         VBox box = vbox(0, label);
-        box.setStyle(success
-                ? "-fx-background-color: derive(-prairie, 80%); -fx-background-radius: 10; -fx-padding: 10 13;"
-                : "-fx-background-color: derive(-wheat, 76%); -fx-background-radius: 10; -fx-padding: 10 13;");
+        box.getStyleClass().addAll("banner", success ? "banner-success" : "banner-warning");
         return box;
     }
 
@@ -246,13 +299,13 @@ public final class Ui {
 
         Circle track = new Circle(centerX, centerY, radius);
         track.setFill(Color.TRANSPARENT);
-        track.setStroke(Theme.SAND_DEEP);
+        track.getStyleClass().add("ring-track");
         track.setStrokeWidth(stroke);
 
         Arc value = new Arc(centerX, centerY, radius, radius, 90, -3.6 * Math.max(0, Math.min(100, percent)));
         value.setType(ArcType.OPEN);
         value.setFill(Color.TRANSPARENT);
-        value.setStroke(Theme.MOSS);
+        value.getStyleClass().add("ring-value");
         value.setStrokeWidth(stroke);
         value.setStrokeLineCap(StrokeLineCap.ROUND);
 
@@ -274,13 +327,14 @@ public final class Ui {
     /* ----------------------------------------------------------- stat cards */
     public static HBox statCard(StatInfo stat, String icon) {
         StackPane iconBox = new StackPane(Icons.icon(icon, 19, "#4A7C59"));
-        iconBox.setStyle("-fx-background-color: derive(-moss, 86%); -fx-background-radius: 11;");
+        iconBox.getStyleClass().add("stat-icon");
         iconBox.setMinSize(40, 40);
         iconBox.setPrefSize(40, 40);
         iconBox.setMaxSize(40, 40);
 
         Label value = label(stat.value(), "title-lg");
-        value.setStyle("-fx-font-size: 22px; -fx-text-fill: " + hex(Theme.toneColor(stat.tone())) + ";");
+        value.getStyleClass().add(Theme.toneTextClass(stat.tone()));
+        value.setStyle("-fx-font-size: 22px;");
         Label caption = label(stat.label(), "muted");
         caption.setStyle("-fx-font-size: 11px;");
 
@@ -376,7 +430,8 @@ public final class Ui {
         double[][] positions = {{40, 120, -5}, {900, 80, 8}, {950, 400, 15}, {60, 600, -8}, {900, 580, 10}, {480, 650, 5}, {200, 300, -3}, {700, 500, 6}, {300, 500, 9}};
         for (int i = 0; i < symbols.length; i++) {
             Text t = new Text(symbols[i]);
-            t.setFill(Color.rgb(30, 21, 18, opacities[i]));
+            t.getStyleClass().add("code-decoration");
+            t.setOpacity(opacities[i]);
             t.setFont(Font.font("Consolas", FontWeight.BOLD, 96));
             t.setLayoutX(positions[i][0]);
             t.setLayoutY(positions[i][1]);
@@ -402,12 +457,11 @@ public final class Ui {
 
         VBox box = vbox(12, spinner, msg);
         box.setAlignment(Pos.CENTER);
-        box.setStyle("-fx-background-color: rgba(245,241,236,0.88); "
-                + "-fx-background-radius: 18; -fx-padding: 32;");
+        box.getStyleClass().add("loading-card");
         box.setMaxSize(200, 140);
 
         StackPane overlay = new StackPane(box);
-        overlay.setStyle("-fx-background-color: rgba(0,0,0,0.18);");
+        overlay.getStyleClass().add("loading-shade");
         overlay.setAlignment(Pos.CENTER);
         return overlay;
     }
@@ -422,13 +476,13 @@ public final class Ui {
                 new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.INFORMATION);
         alert.setTitle("Aide — " + title);
         alert.setHeaderText(title);
-        alert.setGraphic(new CodiscoLogo(40));
+        alert.setGraphic(Theme.logo(40));
+        alert.getDialogPane().getStylesheets().setAll(Theme.stylesheets());
 
         VBox content = vbox(8);
         for (String line : lines) {
             Label l = label("• " + line, "body");
             l.setWrapText(true);
-            l.setStyle("-fx-text-fill: #1E1512;");
             content.getChildren().add(l);
         }
         content.setPadding(new Insets(8));

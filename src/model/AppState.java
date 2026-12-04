@@ -17,8 +17,10 @@ public final class AppState {
     private final Map<String, List<TestQuestion>> questions = new HashMap<>();
     private final Map<String, StudentProgress> progress = new HashMap<>();
     private final Map<String, Subscription> subscriptions = new HashMap<>();
+    private final Map<String, String> levelNames = new HashMap<>();
     private final Map<String, String> levelDescriptions = new HashMap<>();
     private final Map<String, Integer> levelThresholds = new HashMap<>();
+    private final Map<String, TestConfig> testConfigs = new HashMap<>();
 
     private Session session;
 
@@ -366,6 +368,15 @@ public final class AppState {
         int index = courses.indexOf(existing);
         courses.set(index, new CourseItem(id, track, level, title.trim(), description.trim(),
                 content == null ? "" : content.trim(), ownerUsername));
+        // Keep exercises attached to this course aligned with its language and level.
+        for (int i = 0; i < exercises.size(); i++) {
+            ExerciseItem exercise = exercises.get(i);
+            if (id.equals(exercise.courseId())) {
+                exercises.set(i, new ExerciseItem(exercise.id(), track, level, exercise.title(),
+                        exercise.description(), exercise.difficulty(),
+                        exercise.expectedKeyword(), exercise.ownerUsername(), exercise.courseId()));
+            }
+        }
         return null;
     }
 
@@ -377,6 +388,7 @@ public final class AppState {
         if (!sameUsername(existing.ownerUsername(), ownerUsername)) {
             return "Ce cours ne vous appartient pas.";
         }
+        exercises.removeIf(exercise -> id.equals(exercise.courseId()));
         courses.remove(existing);
         return null;
     }
@@ -420,25 +432,64 @@ public final class AppState {
 
     public String addExercise(String ownerUsername, String track, int level, String title,
                               String description, String difficulty, String expectedKeyword) {
+        return addExercise(ownerUsername, track, level, title, description, difficulty,
+                expectedKeyword, null);
+    }
+
+    public String addExercise(String ownerUsername, String track, int level, String title,
+                              String description, String difficulty, String expectedKeyword,
+                              String courseId) {
+        String linkedCourse = normalizeCourseId(courseId);
+        if (linkedCourse != null) {
+            CourseItem course = course(linkedCourse);
+            if (course == null) {
+                return "Cours introuvable.";
+            }
+            if (!sameUsername(course.ownerUsername(), ownerUsername)) {
+                return "Ce cours ne vous appartient pas.";
+            }
+            track = course.track();
+            level = course.level();
+        }
         String error = validateExercise(track, level, title, description, difficulty,
                 expectedKeyword);
         if (error != null) {
             return error;
         }
         exercises.add(new ExerciseItem(UUID.randomUUID().toString(), track, level, title.trim(),
-                description.trim(), difficulty.trim(), expectedKeyword.trim(), ownerUsername));
+                description.trim(), difficulty.trim(), expectedKeyword.trim(), ownerUsername,
+                linkedCourse));
         return null;
     }
 
     public String updateExercise(String ownerUsername, String id, String track, int level,
                                  String title, String description, String difficulty,
                                  String expectedKeyword) {
+        return updateExercise(ownerUsername, id, track, level, title, description, difficulty,
+                expectedKeyword, null);
+    }
+
+    public String updateExercise(String ownerUsername, String id, String track, int level,
+                                 String title, String description, String difficulty,
+                                 String expectedKeyword, String courseId) {
         ExerciseItem existing = exercise(id);
         if (existing == null) {
             return "Exercice introuvable.";
         }
         if (!sameUsername(existing.ownerUsername(), ownerUsername)) {
             return "Cet exercice ne vous appartient pas.";
+        }
+        String linkedCourse = normalizeCourseId(courseId);
+        if (linkedCourse != null) {
+            CourseItem course = course(linkedCourse);
+            if (course == null) {
+                return "Cours introuvable.";
+            }
+            if (!sameUsername(course.ownerUsername(), ownerUsername)) {
+                return "Ce cours ne vous appartient pas.";
+            }
+            track = course.track();
+            level = course.level();
         }
         String error = validateExercise(track, level, title, description, difficulty,
                 expectedKeyword);
@@ -447,8 +498,23 @@ public final class AppState {
         }
         int index = exercises.indexOf(existing);
         exercises.set(index, new ExerciseItem(id, track, level, title.trim(), description.trim(),
-                difficulty.trim(), expectedKeyword.trim(), ownerUsername));
+                difficulty.trim(), expectedKeyword.trim(), ownerUsername, linkedCourse));
         return null;
+    }
+
+    /** Exercises attached to one course, in catalogue order. */
+    public List<ExerciseItem> exercisesForCourse(String courseId) {
+        String linkedCourse = normalizeCourseId(courseId);
+        if (linkedCourse == null) {
+            return List.of();
+        }
+        return exercises.stream()
+                .filter(exercise -> linkedCourse.equals(exercise.courseId()))
+                .toList();
+    }
+
+    private static String normalizeCourseId(String courseId) {
+        return courseId == null || courseId.isBlank() ? null : courseId;
     }
 
     public String deleteExercise(String ownerUsername, String id) {
@@ -552,6 +618,49 @@ public final class AppState {
                 + "|" + (track == null ? "" : track.toLowerCase());
     }
 
+    public TestConfig testConfig(String teacherUsername, String track, int level) {
+        String key = testConfigKey(teacherUsername, track, level);
+        TestConfig existing = testConfigs.get(key);
+        if (existing != null) {
+            return existing;
+        }
+        int threshold = levelThreshold(track, level);
+        return new TestConfig(TestConfig.DEFAULT_DURATION_MINUTES, threshold,
+                StudentProgress.MAX_HEARTS, TestConfig.DEFAULT_HEART_REFILL_HOURS);
+    }
+
+    public String updateTestConfig(String teacherUsername, String track, int level, TestConfig config) {
+        if (track == null || ProgrammingLanguages.find(track) == null) {
+            return "Choisissez un langage valide.";
+        }
+        if (level < 1 || level > 3) {
+            return "Le niveau doit \u00eatre compris entre 1 et 3.";
+        }
+        if (config == null) {
+            return "Configuration de test invalide.";
+        }
+        if (config.durationMinutes() < 1 || config.durationMinutes() > 120) {
+            return "La dur\u00e9e du test doit \u00eatre comprise entre 1 et 120 minutes.";
+        }
+        if (config.passThreshold() < 10 || config.passThreshold() > 100) {
+            return "Le seuil de r\u00e9ussite doit \u00eatre compris entre 10 % et 100 %.";
+        }
+        if (config.maxHearts() < 1 || config.maxHearts() > 10) {
+            return "Le nombre de c\u0153urs doit \u00eatre compris entre 1 et 10.";
+        }
+        if (config.heartRefillHours() < TestConfig.MIN_HEART_REFILL_HOURS
+                || config.heartRefillHours() > TestConfig.MAX_HEART_REFILL_HOURS) {
+            return "Le temps de recharge d'un c\u0153ur doit \u00eatre compris entre 1 h et 24 h.";
+        }
+        testConfigs.put(testConfigKey(teacherUsername, track, level), config);
+        levelThresholds.put(levelKey(track, level), config.passThreshold());
+        return null;
+    }
+
+    private static String testConfigKey(String teacherUsername, String track, int level) {
+        return questionKey(teacherUsername, track) + "|" + level;
+    }
+
     private String validateQuestion(TestQuestion question) {
         if (question == null) {
             return "Question invalide.";
@@ -585,6 +694,11 @@ public final class AppState {
 
     /* -------------------------------------------------------- level settings */
 
+    public String levelName(String track, int level, String fallback) {
+        String custom = levelNames.get(levelKey(track, level));
+        return custom == null || custom.isBlank() ? fallback : custom;
+    }
+
     public String levelDescription(String track, int level, String fallback) {
         String custom = levelDescriptions.get(levelKey(track, level));
         return custom == null || custom.isBlank() ? fallback : custom;
@@ -595,8 +709,17 @@ public final class AppState {
     }
 
     public String updateLevelSettings(String track, int level, String description, int passThreshold) {
+        String currentName = levelNames.getOrDefault(levelKey(track, level), "Niveau " + level);
+        return updateLevelSettings(track, level, currentName, description, passThreshold);
+    }
+
+    public String updateLevelSettings(String track, int level, String title,
+                                      String description, int passThreshold) {
         if (level < 1 || level > 3) {
             return "Le niveau doit \u00eatre compris entre 1 et 3.";
+        }
+        if (title == null || title.isBlank()) {
+            return "Le titre du niveau est obligatoire.";
         }
         if (description == null || description.isBlank()) {
             return "La description du niveau est obligatoire.";
@@ -605,8 +728,17 @@ public final class AppState {
             return "Le seuil de r\u00e9ussite doit \u00eatre compris entre 10 % et 100 %.";
         }
         String key = levelKey(track, level);
+        levelNames.put(key, title.trim());
         levelDescriptions.put(key, description.trim());
         levelThresholds.put(key, passThreshold);
+        String suffix = "|" + (track == null ? "" : track.toLowerCase()) + "|" + level;
+        for (Map.Entry<String, TestConfig> entry : testConfigs.entrySet()) {
+            if (entry.getKey().endsWith(suffix)) {
+                TestConfig c = entry.getValue();
+                entry.setValue(new TestConfig(c.durationMinutes(), passThreshold,
+                        c.maxHearts(), c.heartRefillHours()));
+            }
+        }
         return null;
     }
 

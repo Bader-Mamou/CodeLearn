@@ -83,9 +83,27 @@ public final class StudentModel {
 
     /** Message displayed when a level test is failed and a heart is lost. */
     public String lostHeartMessage() {
-        return english()
-                ? "You lost a heart. It comes back in 8 hours."
-                : "Vous avez perdu un coeur. Il reviendra dans 8 heures.";
+        return lostHeartMessage(currentLevel());
+    }
+
+    /** Message displayed when the given level test is failed and a heart is lost. */
+    public String lostHeartMessage(int level) {
+        int hours = testConfig(level).heartRefillHours();
+        if (english()) {
+            return "You lost a heart. It comes back in " + hours + (hours == 1 ? " hour." : " hours.");
+        }
+        return "Vous avez perdu un coeur. Il reviendra dans " + hours + (hours == 1 ? " heure." : " heures.");
+    }
+
+    /** Message displayed when a level test cannot be started because no heart is left. */
+    public String noHeartsMessage(int level) {
+        int hours = testConfig(level).heartRefillHours();
+        if (english()) {
+            return "You have no hearts left for this test. The next heart comes back in "
+                    + hours + (hours == 1 ? " hour." : " hours.");
+        }
+        return "Vous n'avez plus de coeurs pour ce test. Le prochain coeur reviendra dans "
+                + hours + (hours == 1 ? " heure." : " heures.");
     }
 
     /** Languages taught by the teacher the student is subscribed to. */
@@ -263,9 +281,22 @@ public final class StudentModel {
         return current;
     }
 
+    /** Active test configuration for a specific level (from the subscribed teacher). */
+    public TestConfig testConfig(int level) {
+        String teacher = subscribedTeacher();
+        return teacher == null
+                ? TestConfig.defaults()
+                : state.testConfig(teacher, trackCode(), level);
+    }
+
+    /** Configuration of the student's current active level test. */
+    public TestConfig currentTestConfig() {
+        return testConfig(currentLevel());
+    }
+
     /** A level is unlocked when the student still has at least one heart. */
     public boolean levelUnlocked(int level) {
-        if (hearts() <= 0) {
+        if (heartsFor(level) <= 0) {
             return false;
         }
         if (level <= 1) {
@@ -276,22 +307,34 @@ public final class StudentModel {
 
     /** Hearts remaining before the next test attempt. */
     public int hearts() {
-        return progress().hearts();
+        return heartsFor(currentLevel());
+    }
+
+    /** Hearts remaining for a specific level's configured test criteria. */
+    public int heartsFor(int level) {
+        TestConfig cfg = testConfig(level);
+        return progress().hearts(cfg.maxHearts(), cfg.heartRefillMs());
     }
 
     /** Maximum number of hearts. */
     public int maxHearts() {
-        return progress().maxHearts();
+        return currentTestConfig().maxHearts();
     }
 
     /** Milliseconds left before the next lost heart comes back. */
     public long heartsRemainingMs() {
-        return progress().heartsRemainingMs();
+        return heartsRemainingMsFor(currentLevel());
+    }
+
+    /** Milliseconds left before the next lost heart comes back for a specific level. */
+    public long heartsRemainingMsFor(int level) {
+        TestConfig cfg = testConfig(level);
+        return progress().heartsRemainingMs(cfg.maxHearts(), cfg.heartRefillMs());
     }
 
     /**
      * A level is completed when every course of the level, every exercise of
-     * the level, and the level test (score above 60%) are done.
+     * the level, and the level test (score above configured threshold) are done.
      */
     public boolean levelCompleted(int level) {
         String teacher = subscribedTeacher();
@@ -317,7 +360,7 @@ public final class StudentModel {
         if (!allExercisesDone) {
             return false;
         }
-        return progress.levelTestPassed(level);
+        return progress.levelTestPassed(level, testConfig(level).passThreshold());
     }
 
     public List<LevelInfo> levels() {
@@ -341,19 +384,21 @@ public final class StudentModel {
     }
 
     private String levelName(StudentTexts t, int level) {
-        return switch (level) {
+        String fallback = switch (level) {
             case 1 -> t.l1Name();
             case 2 -> t.l2Name();
             default -> t.l3Name();
         };
+        return state.levelName(trackCode(), level, fallback);
     }
 
     private String levelDescription(StudentTexts t, int level, String track) {
-        return switch (level) {
+        String fallback = switch (level) {
             case 1 -> fill(t.l1Desc(), track);
             case 2 -> fill(t.l2Desc(), track);
             default -> fill(t.l3Desc(), track);
         };
+        return state.levelDescription(trackCode(), level, fallback);
     }
 
     private String levelStatus(StudentTexts t, int level) {
@@ -370,17 +415,21 @@ public final class StudentModel {
         if (teacher == null) {
             return List.of();
         }
-        StudentProgress progress = progress();
         List<CourseInfo> result = new ArrayList<>();
         for (CourseItem item : state.coursesFor(teacher)) {
             if (!item.track().equals(trackCode())) {
                 continue;
             }
-            boolean done = progress.completedCourses().contains(courseKey(item));
-            result.add(new CourseInfo(item.id(), item.level(), item.title(), item.description(),
-                    done ? doneLabel() : openLabel(), done ? Tone.GREEN : Tone.AMBER, item.content()));
+            result.add(courseInfo(item));
         }
         return result;
+    }
+
+    /** Student-facing view of one course, with its completion state. */
+    public CourseInfo courseInfo(CourseItem item) {
+        boolean done = courseCompleted(item);
+        return new CourseInfo(item.id(), item.level(), item.title(), item.description(),
+                done ? doneLabel() : openLabel(), done ? Tone.GREEN : Tone.AMBER, item.content());
     }
 
     public boolean courseCompleted(CourseItem item) {
@@ -414,9 +463,19 @@ public final class StudentModel {
             result.add(new ExerciseInfo(item.id(), item.level(), item.title(), item.description(),
                     item.difficulty(), toneForLevel(item.difficulty()),
                     progress.completedExercises().contains(exerciseKey(item.id())),
-                    item.expectedKeyword()));
+                    item.expectedKeyword(), item.courseId()));
         }
         return result;
+    }
+
+    /** Exercises attached to a specific course, in catalogue order. */
+    public List<ExerciseInfo> courseExercises(CourseItem course) {
+        if (course == null) {
+            return List.of();
+        }
+        return exercises().stream()
+                .filter(exercise -> course.id().equals(exercise.courseId()))
+                .toList();
     }
 
     private Tone toneForLevel(String level) {
@@ -485,16 +544,21 @@ public final class StudentModel {
         List<LevelTestInfo> result = new ArrayList<>();
         for (int level = 1; level <= LEVEL_COUNT; level++) {
             List<TestQuestion> questions = testQuestions(level);
+            TestConfig cfg = testConfig(level);
             int best = progress().bestLevelScore(level);
-            boolean passed = progress().levelTestPassed(level);
+            boolean passed = progress().levelTestPassed(level, cfg.passThreshold());
             String label = "Niveau " + level + " - " + levelName(t, level);
             result.add(new LevelTestInfo(level, label, questions.size(), best, passed,
-                    levelUnlocked(level)));
+                    levelUnlocked(level), cfg));
         }
         return result;
     }
 
     public TestResult submitTest(int level, List<Integer> selectedOptions) {
+        return submitTest(level, selectedOptions, false);
+    }
+
+    public TestResult submitTest(int level, List<Integer> selectedOptions, boolean timedOut) {
         if (!hasSubscription()) {
             return new TestResult(false, 0,
                     "Abonnez-vous à un enseignant pour accéder aux tests.");
@@ -503,30 +567,34 @@ public final class StudentModel {
         if (questions.isEmpty()) {
             return new TestResult(false, 0, "Aucun test n'est disponible pour ce niveau.");
         }
-        if (selectedOptions == null || selectedOptions.size() != questions.size()) {
+        if (!timedOut && (selectedOptions == null || selectedOptions.size() != questions.size())) {
             return new TestResult(false, 0, "R\u00e9pondez \u00e0 toutes les questions avant de valider.");
         }
 
         int correctCount = 0;
-        StringBuilder corrections = new StringBuilder();
+        List<TestAnswer> answers = new ArrayList<>();
         for (int i = 0; i < questions.size(); i++) {
-            Integer selected = selectedOptions.get(i);
+            Integer selected = selectedOptions != null && i < selectedOptions.size()
+                    ? selectedOptions.get(i) : -1;
             TestQuestion question = questions.get(i);
-            if (selected == null || selected < 0 || selected >= question.options().size()) {
-                return new TestResult(false, 0, "R\u00e9pondez \u00e0 toutes les questions avant de valider.");
+            if (!timedOut && (selected == null || selected < 0
+                    || selected >= question.options().size())) {
+                return new TestResult(false, 0,
+                        "R\u00e9pondez \u00e0 toutes les questions avant de valider.");
             }
-            if (selected == question.correctIndex()) {
+            int picked = selected == null ? -1 : selected;
+            if (picked == question.correctIndex()) {
                 correctCount++;
-            } else {
-                corrections.append("\n\u2022 Question ").append(i + 1).append(" : ")
-                        .append(question.options().get(question.correctIndex()));
             }
+            answers.add(new TestAnswer(i, question.prompt(), question.options(), picked,
+                    question.correctIndex()));
         }
 
+        TestConfig cfg = testConfig(level);
         int score = (int) Math.round(100.0 * correctCount / questions.size());
-        boolean passed = score >= StudentProgress.PASS_THRESHOLD;
+        boolean passed = score >= cfg.passThreshold();
         if (!passed) {
-            progress().loseHeart();
+            progress().loseHeart(cfg.maxHearts(), cfg.heartRefillMs());
         }
         String title = passed
                 ? (english() ? "Test passed: " + score + "%" : "Test r\u00e9ussi : " + score + "%")
@@ -534,17 +602,19 @@ public final class StudentModel {
         progress().addTestScore(level, score, new ActivityInfo(title, now(), "",
                 passed ? Tone.GREEN : Tone.AMBER));
 
-        String message = "Score : " + score + " % (" + correctCount + " / " + questions.size() + "). "
+        String prefix = timedOut
+                ? (english() ? "Time is up! " : "Temps \u00e9coul\u00e9 ! ")
+                : "";
+        String message = prefix + "Score : " + score + " % (" + correctCount + " / "
+                + questions.size() + "). "
                 + (passed
-                        ? "Bravo, vous ma\u00eetessez ce QCM."
-                        : "Il faut au moins 60 % pour r\u00e9ussir.")
-                + (corrections.length() == 0 ? "" : "\n\nCorrig\u00e9 des erreurs :" + corrections);
+                        ? (english() ? "Well done, you passed this quiz." : "Bravo, vous ma\u00eetrisez ce QCM.")
+                        : (english() ? "At least " + cfg.passThreshold() + "% is required to pass."
+                                : "Il faut au moins " + cfg.passThreshold() + " % pour r\u00e9ussir."));
         if (!passed) {
-            message += (english()
-                    ? " You lost a heart. It comes back in 8 hours."
-                    : " Vous avez perdu un coeur. Il reviendra dans 8 heures.");
+            message += " " + lostHeartMessage(level);
         }
-        return new TestResult(passed, score, message);
+        return new TestResult(passed, score, message, answers);
     }
 
     /* ============================================================= PROGRESS */

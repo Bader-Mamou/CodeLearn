@@ -1,5 +1,6 @@
 package controller;
 
+import model.TestConfig;
 import model.TestQuestion;
 import model.TeacherModel;
 import view.TeacherView;
@@ -32,7 +33,9 @@ public final class TeacherController implements TeacherView.Listener {
                 view.showCourses(model.courses(), model.languageInfos());
                 break;
             case "Niveaux":
-                view.showLevels(model.teacherLevels(), model.languageInfos());
+                view.showLevels(model.teacherLevels(), model.languageInfos(),
+                        model.courses(), model.exercises(), model.questions(),
+                        model.testConfigs());
                 break;
             case "Exercices":
                 view.showExercises(model.exercises(), model.languageInfos());
@@ -80,7 +83,7 @@ public final class TeacherController implements TeacherView.Listener {
         view.showInfo(id == null
                 ? "Cours \u00ab " + title.trim() + " \u00bb cr\u00e9\u00e9."
                 : "Cours \u00ab " + title.trim() + " \u00bb mis \u00e0 jour.");
-        onNavigate("Gestion des cours");
+        onNavigate("Niveaux");
     }
 
     @Override
@@ -91,12 +94,22 @@ public final class TeacherController implements TeacherView.Listener {
             return;
         }
         view.showInfo("Cours supprim\u00e9.");
-        onNavigate("Gestion des cours");
+        onNavigate("Niveaux");
     }
 
     @Override
     public void onSaveQuestion(String track, int questionIndex, int level, String prompt,
-                               String hint, List<String> options, int correctIndex) {
+                               String hint, List<String> options, int correctIndex,
+                               TestConfig config) {
+        if (config != null) {
+            String cfgError = model.updateTestConfig(track, level,
+                    config.durationMinutes(), config.passThreshold(),
+                    config.maxHearts(), config.heartRefillHours());
+            if (cfgError != null) {
+                view.showError(cfgError);
+                return;
+            }
+        }
         TestQuestion question = new TestQuestion(level, prompt, hint, options, correctIndex);
         String error = questionIndex < 0
                 ? model.addQuestion(track, question)
@@ -106,7 +119,20 @@ public final class TeacherController implements TeacherView.Listener {
             return;
         }
         view.showInfo(questionIndex < 0 ? "Question cr\u00e9\u00e9e." : "Question mise \u00e0 jour.");
-        onNavigate("Tests");
+        onNavigate("Niveaux");
+    }
+
+    @Override
+    public void onSaveTestConfig(String track, int level, int durationMinutes,
+                                 int passThreshold, int maxHearts, int heartRefillHours) {
+        String error = model.updateTestConfig(track, level, durationMinutes, passThreshold,
+                maxHearts, heartRefillHours);
+        if (error != null) {
+            view.showError(error);
+            return;
+        }
+        view.showInfo("Crit\u00e8res du test (niveau " + level + ") enregistr\u00e9s.");
+        onNavigate("Niveaux");
     }
 
     @Override
@@ -117,21 +143,26 @@ public final class TeacherController implements TeacherView.Listener {
             return;
         }
         view.showInfo("Question supprim\u00e9e.");
-        onNavigate("Tests");
+        onNavigate("Niveaux");
     }
 
     @Override
     public void onSaveExercise(String id, String track, int level, String title,
-                               String description, String difficulty, String expectedKeyword) {
+                               String description, String difficulty, String expectedKeyword,
+                               String courseId) {
         String error = id == null
-                ? model.addExercise(track, level, title, description, difficulty, expectedKeyword)
-                : model.updateExercise(id, track, level, title, description, difficulty, expectedKeyword);
+                ? model.addExercise(track, level, title, description, difficulty,
+                        expectedKeyword, courseId)
+                : model.updateExercise(id, track, level, title, description, difficulty,
+                        expectedKeyword, courseId);
         if (error != null) {
             view.showError(error);
             return;
         }
-        view.showInfo(id == null ? "Exercice cr\u00e9\u00e9." : "Exercice mis \u00e0 jour.");
-        onNavigate("Exercices");
+        view.showInfo(id == null
+                ? (courseId == null ? "Exercice cr\u00e9\u00e9." : "Exercice ajout\u00e9 au cours.")
+                : "Exercice mis \u00e0 jour.");
+        onNavigate("Niveaux");
     }
 
     @Override
@@ -142,7 +173,7 @@ public final class TeacherController implements TeacherView.Listener {
             return;
         }
         view.showInfo("Exercice supprim\u00e9.");
-        onNavigate("Exercices");
+        onNavigate("Niveaux");
     }
 
     @Override
@@ -158,8 +189,9 @@ public final class TeacherController implements TeacherView.Listener {
     }
 
     @Override
-    public void onSaveLevelSettings(String track, int level, String description, int passThreshold) {
-        String error = model.updateLevelSettings(track, level, description, passThreshold);
+    public void onSaveLevelSettings(String track, int level, String title,
+                                    String description, int passThreshold) {
+        String error = model.updateLevelSettings(track, level, title, description, passThreshold);
         if (error != null) {
             view.showError(error);
             return;

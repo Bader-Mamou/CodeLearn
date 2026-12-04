@@ -6,6 +6,7 @@ import model.ExerciseInfo;
 import model.LanguageInfo;
 import model.ProgrammingLanguages;
 import model.StudentModel;
+import model.TestConfig;
 import model.TestResult;
 import view.StudentView;
 
@@ -55,7 +56,7 @@ public final class StudentController implements StudentView.Listener {
                     view.showSubscriptionRequired("Tests");
                     break;
                 }
-                view.refreshHearts(model.hearts(), model.heartsRemainingMs());
+                view.refreshHearts(model.hearts(), model.maxHearts(), model.heartsRemainingMs());
                 view.showTests(model.levelTests());
                 break;
             case "Ma progression":
@@ -99,7 +100,32 @@ public final class StudentController implements StudentView.Listener {
             onNavigate("Mes cours");
             return;
         }
-        view.showCourseDetail(course, model.courseCompleted(item));
+        showCourseDetail(item);
+    }
+
+    @Override
+    public void onOpenCourseById(String courseId) {
+        if (!model.hasSubscription()) {
+            view.showSubscriptionRequired("Mes cours");
+            return;
+        }
+        CourseItem item = courseId == null ? null : model.state().course(courseId);
+        if (item == null) {
+            view.showError("Ce cours n'est plus disponible.");
+            onNavigate("Mes cours");
+            return;
+        }
+        if (!model.levelUnlocked(item.level())) {
+            view.showInfo("Ce niveau n'est pas encore accessible. Terminez le niveau "
+                    + (item.level() - 1) + " pour le débloquer.");
+            return;
+        }
+        showCourseDetail(item);
+    }
+
+    private void showCourseDetail(CourseItem item) {
+        view.showCourseDetail(model.courseInfo(item), model.courseCompleted(item),
+                model.courseExercises(item));
     }
 
     @Override
@@ -142,13 +168,19 @@ public final class StudentController implements StudentView.Listener {
             view.showSubscriptionRequired("Tests");
             return;
         }
+        if (model.heartsFor(level) <= 0) {
+            view.showInfo(model.noHeartsMessage(level));
+            return;
+        }
         if (!model.levelUnlocked(level)) {
             view.showInfo("Ce niveau n'est pas encore accessible. Terminez le niveau "
                     + (level - 1) + " pour le débloquer.");
             return;
         }
-        view.refreshHearts(model.hearts(), model.heartsRemainingMs());
-        view.showTest(level, model.testQuestions(level));
+        TestConfig config = model.testConfig(level);
+        view.refreshHearts(model.heartsFor(level), config.maxHearts(),
+                model.heartsRemainingMsFor(level));
+        view.showTest(level, model.testQuestions(level), config);
     }
 
     @Override
@@ -158,13 +190,15 @@ public final class StudentController implements StudentView.Listener {
     }
 
     @Override
-    public void onSubmitTest(int level, List<Integer> selectedOptions) {
-        TestResult result = model.submitTest(level, selectedOptions);
+    public void onSubmitTest(int level, List<Integer> selectedOptions, boolean timedOut) {
+        TestResult result = model.submitTest(level, selectedOptions, timedOut);
         if (!result.correct()) {
-            view.showInfo(model.lostHeartMessage());
+            view.showInfo(model.lostHeartMessage(level));
         }
-        view.refreshHearts(model.hearts(), model.heartsRemainingMs());
-        view.showTestResult(level, result, model.testQuestions(level));
+        TestConfig config = model.testConfig(level);
+        view.refreshHearts(model.heartsFor(level), config.maxHearts(),
+                model.heartsRemainingMsFor(level));
+        view.showTestResult(level, result);
     }
 
     @Override

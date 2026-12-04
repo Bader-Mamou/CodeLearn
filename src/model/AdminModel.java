@@ -81,6 +81,11 @@ public final class AdminModel {
         return ProgrammingLanguages.all();
     }
 
+    /** Adds a programming language to the shared catalogue. */
+    public String addLanguage(String code, String label) {
+        return ProgrammingLanguages.add(code, label);
+    }
+
     public String addUser(String name, String username, String password, Role role,
                           String track, List<String> languages) {
         return state.addUser(name, username, password, role, track, languages);

@@ -1,5 +1,6 @@
 package view;
 
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -10,6 +11,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import model.LanguageInfo;
 import view.components.Icons;
+import view.components.Theme;
 import view.components.Ui;
 
 import java.util.List;
@@ -28,6 +30,7 @@ public class LanguageView extends StackPane {
     private final ToggleGroup group = new ToggleGroup();
     private final Button continueButton;
     private final String continueLabel;
+    private StackPane brandMark;
     private String selected;
     private Listener listener;
 
@@ -45,11 +48,11 @@ public class LanguageView extends StackPane {
         setPadding(new javafx.geometry.Insets(40));
         getStyleClass().add("app-bg");
 
-        StackPane mark = new StackPane(new CodiscoLogo(64));
-        mark.getStyleClass().add("logo-mark");
-        mark.setMinSize(64, 56);
-        mark.setPrefSize(64, 56);
-        mark.setMaxSize(64, 56);
+        brandMark = new StackPane(Theme.logo(64));
+        brandMark.getStyleClass().add("logo-mark");
+        brandMark.setMinSize(64, 56);
+        brandMark.setPrefSize(64, 56);
+        brandMark.setMaxSize(64, 56);
         Label title = Ui.label(titleText, "title-xl");
         title.setWrapText(true);
         Label subtitle = Ui.label(subtitleText, "muted");
@@ -79,7 +82,7 @@ public class LanguageView extends StackPane {
                 "muted-soft");
         note.setWrapText(true);
 
-        HBox logoRow = Ui.hbox(0, mark);
+        HBox logoRow = Ui.hbox(0, brandMark);
         logoRow.setAlignment(Pos.CENTER);
 
         VBox card = Ui.vbox(16,
@@ -94,9 +97,20 @@ public class LanguageView extends StackPane {
         card.setMaxHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
         card.setPadding(new javafx.geometry.Insets(34, 38, 32, 38));
 
+        Button themeToggle = Theme.themeToggle(this::refreshLogo);
+        StackPane.setAlignment(themeToggle, Pos.TOP_RIGHT);
+        StackPane.setMargin(themeToggle, new Insets(18));
+
         getChildren().add(Ui.codeDecorations());
         getChildren().add(card);
+        getChildren().add(themeToggle);
         pick(0);
+    }
+
+    private void refreshLogo() {
+        if (brandMark != null) {
+            brandMark.getChildren().setAll(Theme.logo(64));
+        }
     }
 
     public void setListener(Listener listener) {

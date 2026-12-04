@@ -8,7 +8,6 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
-import view.CodiscoLogo;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -22,6 +21,7 @@ public final class TopBar extends HBox {
 
     private final Map<String, Button> buttons = new LinkedHashMap<>();
     private final Map<String, String> icons = new LinkedHashMap<>();
+    private final StackPane mark = new StackPane(Theme.logo(72));
 
     public TopBar(String role, String[] keys, String[] labels, String[] iconNames,
                   String tagline, Consumer<String> navigate, Runnable logout) {
@@ -36,7 +36,6 @@ public final class TopBar extends HBox {
         setPadding(new Insets(8, 20, 2, 20));
         setMinHeight(72);
 
-        StackPane mark = new StackPane(new CodiscoLogo(72));
         mark.getStyleClass().add("logo-mark");
         mark.setMinSize(56, 56);
         mark.setPrefSize(72, 56);
@@ -80,7 +79,12 @@ public final class TopBar extends HBox {
         out.setTooltip(new Tooltip(outText));
         out.setOnAction(e -> logout.run());
 
-        getChildren().addAll(brandBox, spacer, nav, divider, out);
+        getChildren().addAll(brandBox, spacer, nav,
+                Theme.themeToggle(this::refreshLogo), divider, out);
+    }
+
+    private void refreshLogo() {
+        mark.getChildren().setAll(Theme.logo(72));
     }
 
     public void setSelected(String key) {
@@ -115,9 +119,9 @@ public final class TopBar extends HBox {
         if (afterIndex < 0 || afterIndex >= nav.getChildren().size()) return;
 
         Region sep = new Region();
-        sep.setStyle("-fx-background-color: rgba(44,36,32,0.18);"
-                + "-fx-min-width: 1; -fx-max-width: 1;"
-                + "-fx-min-height: 20; -fx-max-height: 20;");
+        sep.getStyleClass().add("topbar-separator");
+        sep.setMinHeight(20);
+        sep.setMaxHeight(20);
         nav.getChildren().add(afterIndex + 1, sep);
     }
 }

@@ -11,6 +11,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import view.components.Icons;
+import view.components.Theme;
 import view.components.Ui;
 
 /**
@@ -32,6 +33,7 @@ public class SignUpView extends StackPane {
     private final TextField passwordVisible = new TextField();
     private final TextField confirmationVisible = new TextField();
     private final Label error = Ui.label("", "error-banner");
+    private StackPane brandMark;
     private Listener listener;
 
     public SignUpView() {
@@ -51,7 +53,7 @@ public class SignUpView extends StackPane {
     }
 
     private VBox infoPanel() {
-        StackPane mark = new StackPane(new CodiscoLogo(64));
+        StackPane mark = new StackPane(Theme.logoOnDark(64));
         mark.getStyleClass().add("logo-mark");
         mark.setMinSize(64, 56);
         mark.setPrefSize(64, 56);
@@ -209,8 +211,19 @@ public class SignUpView extends StackPane {
                 "L'identifiant doit être unique (ex. amine01).",
                 "Une fois inscrit, choisissez votre langue et votre parcours de programmation."));
 
-        VBox card = Ui.vbox(14,
-                title,
+        brandMark = new StackPane(Theme.logo(80).withEyeTracking());
+        brandMark.getStyleClass().add("logo-mark");
+
+        HBox logoRow = Ui.hbox(0, brandMark);
+        logoRow.setAlignment(Pos.CENTER);
+
+        HBox titleRow = Ui.hbox(10, title, Ui.grow(),
+                Theme.themeToggle(this::refreshLogo));
+        titleRow.setAlignment(Pos.CENTER_LEFT);
+
+        VBox card = Ui.vbox(11,
+                logoRow,
+                titleRow,
                 subtitle,
                 Ui.formField("NOM COMPLET", name),
                 Ui.formField("EMAIL", username),
@@ -220,11 +233,12 @@ public class SignUpView extends StackPane {
                 create,
                 Ui.hbox(12, back, helpBtn));
         card.getStyleClass().add("auth-card");
+        card.setStyle("-fx-padding: 26 38;");
         card.setMaxWidth(440);
 
         VBox wrapper = new VBox(card);
         wrapper.getStyleClass().add("auth-right");
-        wrapper.setStyle("-fx-background-color: transparent;");
+        wrapper.setStyle("-fx-background-color: transparent; -fx-padding: 20 32;");
         wrapper.setAlignment(Pos.CENTER);
         wrapper.setMaxHeight(Double.MAX_VALUE);
         wrapper.setMaxWidth(Double.MAX_VALUE);
@@ -236,7 +250,7 @@ public class SignUpView extends StackPane {
                     && password.getText().length() >= 4;
             create.setDisable(!ok);
             if (!password.getText().isEmpty() && password.getText().length() < 4) {
-                password.setStyle("-fx-border-color: #C0392B; -fx-border-width: 1.5; -fx-border-radius: 10;");
+                password.setStyle("-fx-border-color: -danger; -fx-border-width: 1.5; -fx-border-radius: 10;");
             } else {
                 password.setStyle("");
             }
@@ -248,6 +262,12 @@ public class SignUpView extends StackPane {
         confirmation.textProperty().addListener((obs, old, v) -> hideError());
         confirmation.setOnAction(e -> submit());
         return wrapper;
+    }
+
+    private void refreshLogo() {
+        if (brandMark != null) {
+            brandMark.getChildren().setAll(Theme.logo(80).withEyeTracking());
+        }
     }
 
     private void hideError() {

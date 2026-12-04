@@ -1,8 +1,11 @@
 package view;
 
 import javafx.application.Application;
+import javafx.event.EventHandler;
+import javafx.geometry.Point2D;
 import javafx.scene.Group;
 import javafx.scene.Scene;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
@@ -39,6 +42,19 @@ public class CodiscoLogo extends Group {
 
     private static final Color DEFAULT_INK = Color.web("#1E1512");
 
+    private static final double EYE_Y = 455;
+    private static final double MAX_EYE_DX = 18;
+    private static final double MAX_EYE_DY = 14;
+    private static final double GAZE_SOFTNESS = 180;
+
+    private final Group content;
+    private final Circle leftEye;
+    private final Circle rightEye;
+    private final double leftEyeBaseX;
+    private final double rightEyeBaseX;
+    private boolean eyeTrackingEnabled;
+    private EventHandler<MouseEvent> mouseMoveFilter;
+
     public CodiscoLogo(double width) {
         this(width, DEFAULT_INK);
     }
@@ -46,7 +62,17 @@ public class CodiscoLogo extends Group {
     public CodiscoLogo(double width, Color ink) {
         Color highlight = ink.interpolate(Color.WHITE, 0.06);
 
-        Group content = new Group();
+        this.content = new Group();
+        Text leftOpen = brace("{", 462, 486, ink);
+        Text leftClose = brace("}", 560, 486, ink);
+        Text rightOpen = brace("{", 640, 486, ink);
+        Text rightClose = brace("}", 738, 486, ink);
+        this.leftEyeBaseX = (leftOpen.getLayoutBounds().getMaxX()
+                + leftClose.getLayoutBounds().getMinX()) / 2.0;
+        this.rightEyeBaseX = (rightOpen.getLayoutBounds().getMaxX()
+                + rightClose.getLayoutBounds().getMinX()) / 2.0;
+        this.leftEye = new Circle(leftEyeBaseX, EYE_Y, 15, ink);
+        this.rightEye = new Circle(rightEyeBaseX, EYE_Y, 15, ink);
 
         // ---- Hair ----
         SVGPath hair = new SVGPath();
@@ -83,13 +109,13 @@ public class CodiscoLogo extends Group {
 
         // ---- Eyes: {•}|{•} ----
         content.getChildren().addAll(
-            brace("{", 462, 486, ink),
-            new Circle(518, 455, 15, ink),
-            brace("}", 560, 486, ink),
+            leftOpen,
+            leftEye,
+            leftClose,
             separator(608, ink),
-            brace("{", 640, 486, ink),
-            new Circle(695, 455, 15, ink),
-            brace("}", 738, 486, ink)
+            rightOpen,
+            rightEye,
+            rightClose
         );
 
         // ---- Wordmark (centered under the hair at x = 613) ----
@@ -109,6 +135,72 @@ public class CodiscoLogo extends Group {
         double s = width / ART_W;
         art.getTransforms().add(new Scale(s, s, 0, 0));
         getChildren().add(art);
+        withEyeTracking();
+    }
+
+    /** Enables cursor-following eye movement whenever this logo is inside a Scene. */
+    public CodiscoLogo withEyeTracking() {
+        if (eyeTrackingEnabled) {
+            return this;
+        }
+        eyeTrackingEnabled = true;
+        mouseMoveFilter = event -> lookAt(event.getSceneX(), event.getSceneY());
+        sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (oldScene != null) {
+                oldScene.removeEventFilter(MouseEvent.MOUSE_MOVED, mouseMoveFilter);
+                oldScene.removeEventFilter(MouseEvent.MOUSE_DRAGGED, mouseMoveFilter);
+            }
+            if (newScene != null) {
+                newScene.addEventFilter(MouseEvent.MOUSE_MOVED, mouseMoveFilter);
+                newScene.addEventFilter(MouseEvent.MOUSE_DRAGGED, mouseMoveFilter);
+            } else {
+                resetEyes();
+            }
+        });
+        Scene current = getScene();
+        if (current != null) {
+            current.addEventFilter(MouseEvent.MOUSE_MOVED, mouseMoveFilter);
+            current.addEventFilter(MouseEvent.MOUSE_DRAGGED, mouseMoveFilter);
+        }
+        return this;
+    }
+
+    /** Moves both pupils toward the given point in scene coordinates. */
+    public void lookAt(double sceneX, double sceneY) {
+        if (getScene() == null) {
+            return;
+        }
+        Point2D local = content.sceneToLocal(sceneX, sceneY);
+        if (local == null) {
+            return;
+        }
+        movePupil(leftEye, leftEyeBaseX, EYE_Y, local.getX(), local.getY());
+        movePupil(rightEye, rightEyeBaseX, EYE_Y, local.getX(), local.getY());
+    }
+
+    /** Resets both pupils to their resting center position. */
+    public void resetEyes() {
+        leftEye.setCenterX(leftEyeBaseX);
+        leftEye.setCenterY(EYE_Y);
+        rightEye.setCenterX(rightEyeBaseX);
+        rightEye.setCenterY(EYE_Y);
+    }
+
+    private static void movePupil(Circle pupil, double baseX, double baseY,
+                                  double targetX, double targetY) {
+        double dx = targetX - baseX;
+        double dy = targetY - baseY;
+        double dist = Math.hypot(dx, dy);
+        if (dist < 1e-4) {
+            pupil.setCenterX(baseX);
+            pupil.setCenterY(baseY);
+            return;
+        }
+        double factor = dist / (dist + GAZE_SOFTNESS);
+        double ux = dx / dist;
+        double uy = dy / dist;
+        pupil.setCenterX(baseX + ux * MAX_EYE_DX * factor);
+        pupil.setCenterY(baseY + uy * MAX_EYE_DY * factor);
     }
 
     /** Height that matches a given width (handy for layout code). */

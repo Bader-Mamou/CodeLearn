@@ -23,6 +23,7 @@
     -paper: #FFFFFF;
     -muted: #6E5F53;
     -muted-soft: #9A887A;
+    -danger: #C0392B;
 
     -accent-gradient: linear-gradient(to bottom right, #4A7C59 0%, #2C6E49 100%);
     -hero-gradient: linear-gradient(to bottom right, #2F5F3C 0%, #3F7F4F 45%, #2F5F3C 100%);
@@ -61,6 +62,17 @@
 .on-dark-eyebrow { -fx-text-fill: -wheat; -fx-font-size: 11px; -fx-font-weight: bold; }
 .mono { -fx-font-family: "Cascadia Code", "Consolas", monospace; -fx-font-size: 12px; }
 .value-xl { -fx-font-size: 30px; -fx-font-weight: bold; -fx-text-fill: -moss; }
+
+.code-decoration { -fx-fill: -coffee; }
+
+.banner { -fx-background-radius: 10; -fx-padding: 10 13; }
+.banner-success { -fx-background-color: derive(-prairie, 80%); }
+.banner-warning { -fx-background-color: derive(-wheat, 76%); }
+
+.stat-icon {
+    -fx-background-color: derive(-moss, 86%);
+    -fx-background-radius: 11;
+}
 
 /* ---------------------------------------------------------------- buttons */
 .button {
@@ -117,13 +129,13 @@
 
 .danger-button {
     -fx-background-color: transparent;
-    -fx-border-color: #C0392B;
+    -fx-border-color: -danger;
     -fx-border-width: 1.4;
-    -fx-text-fill: #C0392B;
+    -fx-text-fill: -danger;
     -fx-effect: none;
 }
 .danger-button:hover {
-    -fx-background-color: #C0392B;
+    -fx-background-color: -danger;
     -fx-text-fill: white;
     -fx-effect: dropshadow(gaussian, rgba(192, 57, 43, 0.25), 8, 0, 0, 3);
 }
@@ -175,7 +187,7 @@
     -fx-effect: dropshadow(gaussian, rgba(74, 124, 89, 0.3), 6, 0, 0, 2);
 }
 .logo-mark {
-    -fx-background-color: -soft-moss;
+    -fx-background-color: transparent;
     -fx-background-radius: 18;
 }
 .nav-button {
@@ -223,6 +235,14 @@
     -fx-border-radius: 16;
     -fx-border-width: 1;
     -fx-padding: 18;
+}
+.filter-bar {
+    -fx-background-color: -paper;
+    -fx-background-radius: 16;
+    -fx-border-color: rgba(0, 0, 0, 0.06);
+    -fx-border-radius: 16;
+    -fx-border-width: 1;
+    -fx-padding: 10 12;
 }
 .card-sand {
     -fx-background-color: -sand-soft;
@@ -357,6 +377,7 @@
 
 /* ---------------------------------------------------------------- fields */
 .field-label { -fx-font-size: 11px; -fx-font-weight: bold; -fx-text-fill: -muted; }
+.required-star { -fx-text-fill: -danger; -fx-font-weight: bold; }
 
 .text-field, .password-field, .field {
     -fx-background-color: -paper;
@@ -614,7 +635,7 @@
 
 /* Champ invalide (validation en temps réel) */
 .field-invalid {
-    -fx-border-color: #C0392B;
+    -fx-border-color: -danger;
     -fx-border-width: 1.6;
     -fx-border-radius: 10;
 }
@@ -680,3 +701,72 @@
     -fx-font-weight: bold;
     -fx-text-fill: -coffee-soft;
 }
+
+/* --------------------------------------------------- theme-aware shapes */
+.icon-coffee { -fx-stroke: -coffee; }
+.icon-coffee-soft { -fx-stroke: -coffee-soft; }
+.icon-coffee-deep { -fx-stroke: #1A1210; }
+.icon-moss { -fx-stroke: -moss; }
+.icon-moss-dark { -fx-stroke: -moss-dark; }
+.icon-wheat { -fx-stroke: -wheat; }
+.icon-prairie { -fx-stroke: -prairie; }
+.icon-muted { -fx-stroke: -muted; }
+.icon-danger { -fx-stroke: -danger; }
+.icon-white { -fx-stroke: white; }
+
+.tone-dot-moss { -fx-fill: -moss; }
+.tone-dot-green { -fx-fill: -prairie; }
+.tone-dot-amber { -fx-fill: -wheat; }
+.tone-dot-red { -fx-fill: -danger; }
+.tone-dot-muted { -fx-fill: -muted; }
+
+.tone-text-moss { -fx-text-fill: -moss; }
+.tone-text-green { -fx-text-fill: -prairie; }
+.tone-text-amber { -fx-text-fill: -wheat; }
+.tone-text-red { -fx-text-fill: -danger; }
+.tone-text-muted { -fx-text-fill: -muted; }
+
+/* Quiz timer and test review */
+.timer-label {
+    -fx-font-family: "Cascadia Code", "Consolas", monospace;
+    -fx-font-weight: bold;
+    -fx-text-fill: -coffee;
+}
+.timer-label-warning { -fx-text-fill: -danger; }
+
+.score-pass { -fx-text-fill: -moss; }
+.score-fail { -fx-text-fill: -wheat; }
+.answer-wrong { -fx-text-fill: -danger; }
+.answer-correct { -fx-text-fill: -moss; -fx-font-weight: bold; }
+
+/* Streak calendar */
+.streak-done { -fx-fill: -moss; }
+.streak-today { -fx-fill: -wheat; }
+.streak-idle { -fx-fill: -sand-deep; }
+.streak-letter-on {
+    -fx-text-fill: white;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+.streak-letter {
+    -fx-text-fill: -coffee;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+.streak-letter-today {
+    -fx-text-fill: #1A1210;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+/* Progress ring */
+.ring-track { -fx-stroke: -sand-deep; }
+.ring-value { -fx-stroke: -moss; }
+
+/* Loading overlay */
+.loading-card {
+    -fx-background-color: rgba(250, 247, 243, 0.92);
+    -fx-background-radius: 18;
+    -fx-padding: 32;
+}
+.loading-shade { -fx-background-color: rgba(0, 0, 0, 0.18); }

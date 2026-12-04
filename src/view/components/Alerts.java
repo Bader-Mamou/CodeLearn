@@ -4,7 +4,6 @@ import javafx.scene.Node;
 import javafx.scene.control.Alert;
 import javafx.scene.control.ButtonType;
 import javafx.stage.Window;
-import view.CodiscoLogo;
 
 import java.util.Optional;
 
@@ -41,14 +40,14 @@ public final class Alerts {
         alert.getDialogPane().setMaxWidth(460);
         alert.getDialogPane().getStyleClass().add("app-dialog");
 
-        alert.setGraphic(new CodiscoLogo(48));
+        alert.setGraphic(Theme.logo(48));
+        alert.getDialogPane().getStylesheets().setAll(Theme.stylesheets());
 
         if (owner != null && owner.getScene() != null) {
             Window window = owner.getScene().getWindow();
             if (window != null) {
                 alert.initOwner(window);
             }
-            alert.getDialogPane().getStylesheets().addAll(owner.getScene().getStylesheets());
         }
         return alert;
     }

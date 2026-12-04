@@ -1,0 +1,216 @@
+/* =========================================================================
+   CODISCO — Dark theme
+   Loaded after style.css when dark mode is enabled. It only overrides the
+   palette and the few components whose light-theme colours are hard-coded.
+   ========================================================================= */
+
+.root {
+    -coffee: #ECE7E1;
+    -coffee-soft: #C7BFB6;
+    -coffee-deep: #0F1213;
+    -moss: #6FAF80;
+    -moss-dark: #A8E0B5;
+    -moss-light: #9BE0AC;
+    -prairie: #8FD07A;
+    -sand: #111517;
+    -sand-deep: #2A3135;
+    -sand-soft: #191E21;
+    -wheat: #F0B54E;
+    -wheat-soft: #3A2E18;
+    -paper: #1C2225;
+    -muted: #A79E94;
+    -muted-soft: #7E766D;
+    -danger: #F08A7E;
+
+    -accent-gradient: linear-gradient(to bottom right, #5C9C6F 0%, #3F7D55 100%);
+    -hero-gradient: linear-gradient(to bottom right, #1E3B2A 0%, #2A5638 45%, #1E3B2A 100%);
+    -hero-glass: rgba(255, 255, 255, 0.06);
+
+    -fx-background-color: -sand;
+    -fx-text-fill: -coffee;
+}
+
+/* ------------------------------------------------------------------ cards */
+.card,
+.card-flat,
+.landing-feature-card,
+.auth-card {
+    -fx-border-color: rgba(255, 255, 255, 0.08);
+}
+.card {
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.38), 20, 0, 0, 6);
+}
+.landing-feature-card {
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.32), 16, 0, 0, 5);
+}
+.landing-feature-card:hover {
+    -fx-effect: dropshadow(gaussian, rgba(111, 175, 128, 0.18), 20, 0, 0, 7);
+}
+.card-moss {
+    -fx-background-color: rgba(111, 175, 128, 0.12);
+    -fx-border-color: rgba(111, 175, 128, 0.32);
+}
+.card-wheat {
+    -fx-background-color: rgba(240, 181, 78, 0.12);
+    -fx-border-color: rgba(240, 181, 78, 0.32);
+}
+.landing-feature-icon {
+    -fx-background-color: rgba(111, 175, 128, 0.16);
+}
+.stat-icon {
+    -fx-background-color: rgba(111, 175, 128, 0.16);
+}
+.banner-success {
+    -fx-background-color: rgba(143, 208, 122, 0.16);
+}
+.banner-warning {
+    -fx-background-color: rgba(240, 181, 78, 0.16);
+}
+
+/* ----------------------------------------------------------------- badges */
+.badge-moss {
+    -fx-background-color: rgba(111, 175, 128, 0.18);
+    -fx-text-fill: #A8E0B5;
+}
+.badge-prairie {
+    -fx-background-color: rgba(143, 208, 122, 0.18);
+    -fx-text-fill: #B9E8AC;
+}
+.badge-wheat {
+    -fx-background-color: rgba(240, 181, 78, 0.18);
+    -fx-text-fill: #F3C97A;
+}
+.badge-coffee {
+    -fx-background-color: #ECE7E1;
+    -fx-text-fill: #1A1210;
+}
+.badge-muted {
+    -fx-background-color: -sand-deep;
+    -fx-text-fill: -coffee-soft;
+}
+
+/* ---------------------------------------------------------------- buttons */
+.secondary-button:hover {
+    -fx-background-color: rgba(111, 175, 128, 0.14);
+}
+.nav-button:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.08);
+}
+.topbar-separator {
+    -fx-background-color: rgba(255, 255, 255, 0.16);
+}
+.ghost-button:hover,
+.icon-button:hover {
+    -fx-background-color: -sand-soft;
+}
+.topbar-role {
+    -fx-text-fill: #E8B45A;
+}
+
+/* ------------------------------------------------------------ fields/popup */
+.combo-box-popup .list-view {
+    -fx-border-color: rgba(255, 255, 255, 0.10);
+    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.42), 12, 0, 0, 4);
+}
+.combo-box-popup .list-cell:hover {
+    -fx-background-color: -sand-soft;
+}
+.combo-box-popup .list-cell:selected {
+    -fx-background-color: rgba(111, 175, 128, 0.22);
+    -fx-text-fill: -coffee;
+}
+
+/* ----------------------------------------------------------------- tables */
+.table-view .column-header-background {
+    -fx-border-color: transparent transparent rgba(255, 255, 255, 0.08) transparent;
+}
+.table-view .table-row-cell {
+    -fx-border-color: transparent transparent rgba(255, 255, 255, 0.05) transparent;
+}
+.table-view .table-row-cell:odd {
+    -fx-background-color: -sand-soft;
+}
+.table-view .table-row-cell:hover {
+    -fx-background-color: rgba(111, 175, 128, 0.10);
+}
+.table-view .table-row-cell:selected {
+    -fx-background-color: rgba(111, 175, 128, 0.20);
+}
+
+/* ------------------------------------------------------------------ lists */
+.list-view .list-cell:filled:hover {
+    -fx-background-color: -sand-soft;
+}
+.list-view .list-cell:filled:selected {
+    -fx-background-color: rgba(111, 175, 128, 0.20);
+}
+
+/* -------------------------------------------------------- chips & options */
+.chip {
+    -fx-background-color: -sand-soft;
+    -fx-border-color: -sand-deep;
+}
+.option-toggle:hover {
+    -fx-background-color: -sand-soft;
+}
+.option-toggle:selected {
+    -fx-background-color: rgba(111, 175, 128, 0.18);
+    -fx-border-color: -moss;
+    -fx-text-fill: #A8E0B5;
+}
+
+/* ------------------------------------------------------ scrolls & dividers */
+.scroll-bar .thumb {
+    -fx-background-color: rgba(255, 255, 255, 0.18);
+}
+.scroll-bar .thumb:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.28);
+}
+.divider {
+    -fx-background-color: rgba(255, 255, 255, 0.08);
+}
+.separator .line {
+    -fx-border-color: rgba(255, 255, 255, 0.08);
+}
+
+/* ---------------------------------------------------------------- dialogs */
+.dialog-pane .header-panel {
+    -fx-background-color: -sand;
+}
+.dialog-pane .header-panel .label {
+    -fx-text-fill: -coffee;
+}
+.alert .header-panel {
+    -fx-background-color: -sand;
+}
+
+/* ---------------------------------------------------------------- banners */
+.error-banner {
+    -fx-background-color: rgba(192, 57, 43, 0.18);
+    -fx-text-fill: #F0A79E;
+    -fx-border-color: rgba(192, 57, 43, 0.35);
+}
+.info-banner {
+    -fx-background-color: rgba(111, 175, 128, 0.14);
+    -fx-text-fill: #A8E0B5;
+    -fx-border-color: rgba(111, 175, 128, 0.30);
+}
+.role-pill {
+    -fx-background-color: -sand-soft;
+    -fx-border-color: -sand-deep;
+    -fx-text-fill: -coffee-soft;
+}
+
+/* ---------------------------------------------------------------- tooltip */
+.tooltip {
+    -fx-background-color: #1A1210;
+    -fx-text-fill: #F5F0E8;
+}
+
+/* -------------------------------------------------------------- loading */
+.loading-card {
+    -fx-background-color: rgba(25, 30, 33, 0.94);
+}
+.loading-shade {
+    -fx-background-color: rgba(0, 0, 0, 0.35);
+}

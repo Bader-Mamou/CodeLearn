@@ -22,6 +22,7 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.util.Duration;
 import view.components.Icons;
+import view.components.Theme;
 import view.components.Ui;
 
 import java.util.ArrayList;
@@ -39,6 +40,7 @@ public class LandingView extends StackPane {
 
     private final Listener listener;
     private final ScrollPane scrollPane;
+    private StackPane brandMark;
 
     public LandingView(Listener listener) {
         this.listener = listener;
@@ -98,18 +100,25 @@ public class LandingView extends StackPane {
 
     /* ---------------------------------------------------------------- top bar */
     private HBox topBar() {
-        StackPane mark = new StackPane(new CodiscoLogo(72));
-        mark.getStyleClass().add("logo-mark");
-        mark.setMinSize(72, 56);
-        mark.setPrefSize(72, 56);
-        mark.setMaxSize(72, 56);
+        brandMark = new StackPane(Theme.logo(72));
+        brandMark.getStyleClass().add("logo-mark");
+        brandMark.setMinSize(72, 56);
+        brandMark.setPrefSize(72, 56);
+        brandMark.setMaxSize(72, 56);
 
         HBox topBar = new HBox(14);
         topBar.getStyleClass().add("landing-topbar");
         topBar.setAlignment(Pos.CENTER_LEFT);
         topBar.setStyle("-fx-padding: 12 24;");
-        topBar.getChildren().addAll(mark, Ui.grow(), connect());
+        topBar.getChildren().addAll(brandMark, Ui.grow(),
+                Theme.themeToggle(this::refreshLogo), connect());
         return topBar;
+    }
+
+    private void refreshLogo() {
+        if (brandMark != null) {
+            brandMark.getChildren().setAll(Theme.logo(72));
+        }
     }
 
     /* ---------------------------------------------------------- welcome header */
@@ -439,7 +448,8 @@ public class LandingView extends StackPane {
 
     private Text decorTextDark(String symbol, double opacity) {
         Text t = new Text(symbol);
-        t.setFill(Color.rgb(30, 21, 18, opacity));
+        t.getStyleClass().add("code-decoration");
+        t.setOpacity(opacity);
         t.setFont(Font.font("Consolas", FontWeight.BOLD, 96));
         return t;
     }

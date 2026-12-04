@@ -36,7 +36,7 @@ public final class AdminController implements AdminView.Listener {
                 view.showTeachers(model.teachers(), model.programmingLanguages());
                 break;
             case "Supervision":
-                view.showSupervision(model.systemStatuses());
+                view.showSupervision(model.systemStatuses(), model.programmingLanguages());
                 break;
             default:
                 view.showDashboard(model.summary());
@@ -119,5 +119,17 @@ public final class AdminController implements AdminView.Listener {
         }
         view.showInfo("Enseignant \u00ab " + username + " \u00bb supprim\u00e9.");
         onNavigate("Enseignants");
+    }
+
+    /* =========================================================== LANGUAGES */
+    @Override
+    public void onAddLanguage(String code, String label) {
+        String error = model.addLanguage(code, label);
+        if (error != null) {
+            view.showError(error);
+            return;
+        }
+        view.showInfo("Langage \u00ab " + label + " \u00bb ajout\u00e9 au catalogue.");
+        onNavigate("Supervision");
     }
 }

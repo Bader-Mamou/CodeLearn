@@ -59,9 +59,19 @@ public final class StudentProgress {
 
     /** Hearts still available: lost hearts come back after {@link #HEART_REFILL_MS}. */
     public int hearts() {
-        long elapsed = System.currentTimeMillis() - lastHeartLossAt;
-        int regained = (int) Math.floor(elapsed / HEART_REFILL_MS);
-        return Math.max(0, Math.min(MAX_HEARTS, hearts + regained));
+        return hearts(MAX_HEARTS, HEART_REFILL_MS);
+    }
+
+    /** Hearts still available using the teacher's configured cap and refill interval. */
+    public int hearts(int maxHearts, long refillMs) {
+        int cap = Math.max(1, maxHearts);
+        long interval = Math.max(60_000L, refillMs);
+        if (lastHeartLossAt == 0L) {
+            return cap;
+        }
+        long elapsed = Math.max(0L, System.currentTimeMillis() - lastHeartLossAt);
+        int regained = (int) (elapsed / interval);
+        return Math.max(0, Math.min(cap, hearts + regained));
     }
 
     /** Maximum hearts a student can have. */
@@ -76,19 +86,32 @@ public final class StudentProgress {
 
     /** Consumes one heart; returns the heart count available afterwards. */
     public int loseHeart() {
-        hearts = Math.max(0, hearts - 1);
+        return loseHeart(MAX_HEARTS, HEART_REFILL_MS);
+    }
+
+    /** Consumes one heart using the given cap and refill interval. */
+    public int loseHeart(int maxHearts, long refillMs) {
+        int current = hearts(maxHearts, refillMs);
+        hearts = Math.max(0, current - 1);
         lastHeartLossAt = System.currentTimeMillis();
-        return hearts();
+        return hearts(maxHearts, refillMs);
     }
 
     /** Milliseconds left before the next lost heart comes back. */
     public long heartsRemainingMs() {
-        if (hearts() >= MAX_HEARTS) {
+        return heartsRemainingMs(MAX_HEARTS, HEART_REFILL_MS);
+    }
+
+    /** Milliseconds left before the next lost heart comes back for the given config. */
+    public long heartsRemainingMs(int maxHearts, long refillMs) {
+        int cap = Math.max(1, maxHearts);
+        long interval = Math.max(60_000L, refillMs);
+        if (hearts(cap, interval) >= cap) {
             return 0L;
         }
-        long nextRefill = lastHeartLossAt + HEART_REFILL_MS;
-        long remaining = nextRefill - System.currentTimeMillis();
-        return Math.max(0L, remaining);
+        long elapsed = Math.max(0L, System.currentTimeMillis() - lastHeartLossAt);
+        long remainder = elapsed % interval;
+        return interval - remainder;
     }
 
     public boolean completeCourse(String key, ActivityInfo activity) {
@@ -118,7 +141,11 @@ public final class StudentProgress {
     }
 
     public boolean levelTestPassed(int level) {
-        return bestLevelScore(level) >= PASS_THRESHOLD;
+        return levelTestPassed(level, PASS_THRESHOLD);
+    }
+
+    public boolean levelTestPassed(int level, int threshold) {
+        return bestLevelScore(level) >= threshold;
     }
 
     public void addActivity(ActivityInfo activity) {

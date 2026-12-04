@@ -7,6 +7,7 @@ import javafx.scene.shape.SVGPath;
 import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.shape.StrokeLineJoin;
 
+import java.util.Locale;
 import java.util.Map;
 
 /** Small stroke icons drawn with SVG paths, so no icon font is required. */
@@ -29,6 +30,8 @@ public final class Icons {
             Map.entry("plus", "M12 5v14 M5 12h14"),
             Map.entry("arrow-right", "M5 12h14 M12 5l7 7-7 7"),
             Map.entry("arrow-left", "M19 12H5 M12 19l-7-7 7-7"),
+            Map.entry("chevron-down", "m6 9 6 6 6-6"),
+            Map.entry("chevron-right", "m9 18 6-6-6-6"),
             Map.entry("trash", "M3 6h18 M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6 M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"),
             Map.entry("edit", "M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7 M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4z"),
             Map.entry("lock", "M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4"),
@@ -40,7 +43,11 @@ public final class Icons {
             Map.entry("clock", "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 2"),
             Map.entry("search", "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M21 21l-4.35-4.35"),
             Map.entry("mail", "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M22 6l-10 7L2 6"),
-            Map.entry("key", "M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4")
+            Map.entry("key", "M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"),
+            Map.entry("moon", "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"),
+            Map.entry("sun", "M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10z M12 1v2 M12 21v2 "
+                    + "M4.22 4.22l1.42 1.42 M18.36 18.36l1.42 1.42 M1 12h2 M21 12h2 "
+                    + "M4.22 19.78l1.42-1.42 M18.36 5.64l1.42-1.42")
     );
 
     private Icons() {
@@ -50,7 +57,12 @@ public final class Icons {
         SVGPath path = new SVGPath();
         path.setContent(PATHS.getOrDefault(name, PATHS.get("code")));
         path.setFill(Color.TRANSPARENT);
-        path.setStroke(Color.web(color));
+        String styleClass = colorClass(color);
+        if (styleClass != null) {
+            path.getStyleClass().add(styleClass);
+        } else {
+            path.setStroke(Color.web(color));
+        }
         path.setStrokeWidth(1.8);
         path.setStrokeLineCap(StrokeLineCap.ROUND);
         path.setStrokeLineJoin(StrokeLineJoin.ROUND);
@@ -76,9 +88,20 @@ public final class Icons {
         SVGPath path = new SVGPath();
         path.setContent(PATHS.getOrDefault("heart", PATHS.get("code")));
         Color c = Color.web(color);
-        path.setFill(filled ? c : Color.TRANSPARENT);
-        path.setStroke(filled ? Color.TRANSPARENT : c);
-        path.setStrokeWidth(filled ? 0 : 1.8);
+        String styleClass = colorClass(color);
+        if (filled) {
+            path.setFill(c);
+            path.setStroke(Color.TRANSPARENT);
+            path.setStrokeWidth(0);
+        } else {
+            path.setFill(Color.TRANSPARENT);
+            if (styleClass != null) {
+                path.getStyleClass().add(styleClass);
+            } else {
+                path.setStroke(c);
+            }
+            path.setStrokeWidth(1.8);
+        }
         path.setStrokeLineCap(StrokeLineCap.ROUND);
         path.setStrokeLineJoin(StrokeLineJoin.ROUND);
 
@@ -92,6 +115,29 @@ public final class Icons {
         holder.setMaxSize(size, size);
         holder.getStyleClass().add("icon-holder");
         return holder;
+    }
+
+    /**
+     * Maps the historical palette hex values to CSS classes so icons follow
+     * the active theme instead of being frozen to one colour.
+     */
+    private static String colorClass(String color) {
+        if (color == null) {
+            return null;
+        }
+        return switch (color.toUpperCase(Locale.ROOT)) {
+            case "#2C2420" -> "icon-coffee";
+            case "#483A32" -> "icon-coffee-soft";
+            case "#1A1210", "#1E1512" -> "icon-coffee-deep";
+            case "#4A7C59" -> "icon-moss";
+            case "#52683F", "#366044" -> "icon-moss-dark";
+            case "#E5A93C" -> "icon-wheat";
+            case "#7CB66A" -> "icon-prairie";
+            case "#6E5F53", "#9A887A" -> "icon-muted";
+            case "#C0392B" -> "icon-danger";
+            case "#FFFFFF" -> "icon-white";
+            default -> null;
+        };
     }
 
     private static String toHex(Color color) {

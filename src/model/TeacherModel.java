@@ -2,7 +2,9 @@ package model;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** Teacher workspace data, backed by the shared {@link AppState}. */
 public final class TeacherModel {
@@ -125,16 +127,28 @@ public final class TeacherModel {
 
     public String addExercise(String track, int level, String title, String description,
                               String difficulty, String expectedKeyword) {
+        return addExercise(track, level, title, description, difficulty, expectedKeyword, null);
+    }
+
+    public String addExercise(String track, int level, String title, String description,
+                              String difficulty, String expectedKeyword, String courseId) {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
         return state.addExercise(session.username(), track, level, title, description,
-                difficulty, expectedKeyword);
+                difficulty, expectedKeyword, courseId);
     }
 
     public String updateExercise(String id, String track, int level, String title,
                                  String description, String difficulty,
                                  String expectedKeyword) {
+        return updateExercise(id, track, level, title, description, difficulty,
+                expectedKeyword, null);
+    }
+
+    public String updateExercise(String id, String track, int level, String title,
+                                 String description, String difficulty,
+                                 String expectedKeyword, String courseId) {
         ExerciseItem exercise = state.exercise(id);
         if (exercise == null) {
             return "Exercice introuvable.";
@@ -143,7 +157,7 @@ public final class TeacherModel {
             return "Cet exercice ne fait pas partie de vos langages.";
         }
         return state.updateExercise(session.username(), id, track, level, title, description,
-                difficulty, expectedKeyword);
+                difficulty, expectedKeyword, courseId);
     }
 
     public String deleteExercise(String id) {
@@ -293,22 +307,48 @@ public final class TeacherModel {
                     }
                 }
 
+                String title = state.levelName(code, levelNumber, names[lvl - 1]);
                 String description = state.levelDescription(code, levelNumber, defaults[lvl - 1]);
                 int threshold = state.levelThreshold(code, levelNumber);
 
                 result.add(new TeacherLevelInfo(
                         code, track, levelNumber,
-                        tags[lvl - 1], names[lvl - 1], description,
+                        tags[lvl - 1], title, description,
                         threshold, courseCount, exerciseCount, questionCount, studentCount));
             }
         }
         return result;
     }
 
-    public String updateLevelSettings(String track, int level, String description, int passThreshold) {
+    public String updateLevelSettings(String track, int level, String title,
+                                      String description, int passThreshold) {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
-        return state.updateLevelSettings(track, level, description, passThreshold);
+        return state.updateLevelSettings(track, level, title, description, passThreshold);
+    }
+
+    public TestConfig testConfig(String track, int level) {
+        return state.testConfig(session.username(), track, level);
+    }
+
+    /** Map of {@code trackCode:level} to the teacher's test configuration. */
+    public Map<String, TestConfig> testConfigs() {
+        Map<String, TestConfig> result = new HashMap<>();
+        for (String code : languages()) {
+            for (int lvl = 1; lvl <= 3; lvl++) {
+                result.put(code.toLowerCase() + ":" + lvl, testConfig(code, lvl));
+            }
+        }
+        return result;
+    }
+
+    public String updateTestConfig(String track, int level, int durationMinutes,
+                                   int passThreshold, int maxHearts, int heartRefillHours) {
+        if (!languages().contains(track)) {
+            return "Vous n'enseignez pas ce langage.";
+        }
+        return state.updateTestConfig(session.username(), track, level,
+                new TestConfig(durationMinutes, passThreshold, maxHearts, heartRefillHours));
     }
 }
