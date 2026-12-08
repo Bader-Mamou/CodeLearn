@@ -349,7 +349,7 @@ public class LandingView extends StackPane {
 
         HBox steps = Ui.hbox(18,
                 stepCard("01", "Choisissez votre parcours",
-                        "Sélectionnez votre langage (Java, Python, JS ou C++) et abonnez-vous à un enseignant."),
+                        "Sélectionnez votre langage (Java, Python, JS ou C++). Chaque langage est encadré par un enseignant dédié."),
                 stepCard("02", "Apprenez et pratiquez",
                         "Suivez les cours du niveau et résolvez les exercices pratiques à votre rythme."),
                 stepCard("03", "Validez votre niveau",

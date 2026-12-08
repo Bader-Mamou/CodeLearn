@@ -9,7 +9,6 @@ import view.CodiscoLogo;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.prefs.Preferences;
 
 /**
  * Central palette and stylesheet entry point.
@@ -19,8 +18,8 @@ import java.util.prefs.Preferences;
  * Prairie grass and wheat are used sparingly for success states and progress
  * highlights.</p>
  *
- * <p>A dark stylesheet is layered on top of the light one at runtime. The
- * choice is remembered between launches.</p>
+ * <p>A dark stylesheet is layered on top of the light one at runtime for the
+ * current session only; nothing is persisted.</p>
  */
 public final class Theme {
 
@@ -36,9 +35,8 @@ public final class Theme {
     public static final Color MUTED       = Color.web("#6E5F53");
 
     private static final String DARK_STYLESHEET = "/dark.css";
-    private static final String PREF_KEY = "darkMode";
 
-    private static boolean dark = loadDark();
+    private static boolean dark;
 
     private Theme() {
     }
@@ -55,7 +53,7 @@ public final class Theme {
         return dark;
     }
 
-    /** Enables or disables dark mode for the given scene and remembers it. */
+    /** Enables or disables dark mode for the given scene (session only). */
     public static void setDark(Scene scene, boolean value) {
         dark = value;
         if (scene != null) {
@@ -67,7 +65,6 @@ public final class Theme {
                 }
             }
         }
-        saveDark(value);
     }
 
     public static boolean toggle(Scene scene) {
@@ -187,21 +184,5 @@ public final class Theme {
     private static String stylesheet(String name) {
         var url = Theme.class.getResource(name);
         return url == null ? null : url.toExternalForm();
-    }
-
-    private static boolean loadDark() {
-        try {
-            return Preferences.userNodeForPackage(Theme.class).getBoolean(PREF_KEY, false);
-        } catch (RuntimeException exception) {
-            return false;
-        }
-    }
-
-    private static void saveDark(boolean value) {
-        try {
-            Preferences.userNodeForPackage(Theme.class).putBoolean(PREF_KEY, value);
-        } catch (RuntimeException ignored) {
-            // The theme still works for the current session.
-        }
     }
 }

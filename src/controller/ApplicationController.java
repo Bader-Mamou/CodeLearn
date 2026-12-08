@@ -12,7 +12,6 @@ import model.ProgrammingLanguages;
 import model.Role;
 import model.Session;
 import model.StudentModel;
-import model.Subscription;
 import model.TeacherModel;
 import model.UserAccount;
 import view.AdminView;
@@ -24,7 +23,6 @@ import view.StudentView;
 import view.TeacherView;
 import view.components.Theme;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -175,10 +173,7 @@ public final class ApplicationController implements LoginController.Listener,
      * learn. Only languages assigned to at least one teacher are offered.
      */
     private void showTrackSelection(String uiLanguage) {
-        List<LanguageInfo> available = subscribedLanguages(state.session().username());
-        if (available.isEmpty()) {
-            available = state.availableProgrammingLanguages();
-        }
+        List<LanguageInfo> available = state.availableProgrammingLanguages();
         if (available.isEmpty()) {
             finishOnboarding(uiLanguage, "java");
             return;
@@ -188,8 +183,8 @@ public final class ApplicationController implements LoginController.Listener,
         LanguageView view = new LanguageView(
                 available,
                 english ? "Which language to learn?" : "Quel langage apprendre\u00A0?",
-                english ? "These are the languages taught by your teachers."
-                        : "Voici les langages enseignés par vos enseignants.",
+                english ? "Each language is taught by a dedicated teacher."
+                        : "Chaque langage est encadré par un enseignant dédié.",
                 english ? "Continue" : "Continuer");
         view.selectLanguage(state.session().programmingLanguage());
         view.setListener(track -> finishOnboarding(uiLanguage, track));
@@ -198,13 +193,6 @@ public final class ApplicationController implements LoginController.Listener,
 
     private void finishOnboarding(String language, String track) {
         Session current = state.session();
-        Subscription subscription = state.subscription(current.username());
-        if (subscription != null) {
-            UserAccount teacher = state.user(subscription.teacherUsername());
-            if (teacher != null && !teacher.languages().contains(track)) {
-                track = subscription.language();
-            }
-        }
         UserAccount user = state.user(current.username());
         if (user != null) {
             user.setLanguage(language);
@@ -213,26 +201,6 @@ public final class ApplicationController implements LoginController.Listener,
         state.setSession(new Session(Role.STUDENT, current.username(), current.displayName(),
                 language, track));
         showStudent();
-    }
-
-    /** Languages of the teacher a student is subscribed to, if any. */
-    private List<LanguageInfo> subscribedLanguages(String username) {
-        Subscription subscription = state.subscription(username);
-        if (subscription == null) {
-            return List.of();
-        }
-        UserAccount teacher = state.user(subscription.teacherUsername());
-        if (teacher == null) {
-            return List.of();
-        }
-        List<LanguageInfo> result = new ArrayList<>();
-        for (String code : teacher.languages()) {
-            LanguageInfo info = ProgrammingLanguages.find(code);
-            if (info != null) {
-                result.add(info);
-            }
-        }
-        return result;
     }
 
     /* ========================================================== WORKSPACES */

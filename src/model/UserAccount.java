@@ -17,9 +17,6 @@ public final class UserAccount {
     private String language;
     private String track;
     private List<String> languages;
-    private String teacherUsername;
-    private boolean freeSubscription = true;
-    private int subscriptionPrice;
 
     public UserAccount(String username, String password, String name, Role role,
                        String status, String language, String track,
@@ -109,29 +106,5 @@ public final class UserAccount {
 
     public void setLanguages(List<String> languages) {
         this.languages = List.copyOf(languages);
-    }
-
-    public String teacherUsername() {
-        return teacherUsername;
-    }
-
-    public void setTeacherUsername(String teacherUsername) {
-        this.teacherUsername = teacherUsername;
-    }
-
-    public boolean freeSubscription() {
-        return freeSubscription;
-    }
-
-    public void setFreeSubscription(boolean freeSubscription) {
-        this.freeSubscription = freeSubscription;
-    }
-
-    public int subscriptionPrice() {
-        return subscriptionPrice;
-    }
-
-    public void setSubscriptionPrice(int subscriptionPrice) {
-        this.subscriptionPrice = subscriptionPrice;
     }
 }

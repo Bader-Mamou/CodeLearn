@@ -40,24 +40,12 @@ public final class StudentController implements StudentView.Listener {
         view.setSelectedPage(page);
         switch (page) {
             case "Mes cours":
-                if (!model.hasSubscription()) {
-                    view.showSubscriptionRequired("Mes cours");
-                    break;
-                }
                 view.showCourses(model.courses(), model.currentLevel());
                 break;
             case "Exercices":
-                if (!model.hasSubscription()) {
-                    view.showSubscriptionRequired("Exercices");
-                    break;
-                }
                 view.showExercises(model.exercises(), model.currentLevel());
                 break;
             case "Tests":
-                if (!model.hasSubscription()) {
-                    view.showSubscriptionRequired("Tests");
-                    break;
-                }
                 view.refreshHearts(model.hearts(), model.maxHearts(), model.heartsRemainingMs());
                 view.showTests(model.levelTests());
                 break;
@@ -65,17 +53,14 @@ public final class StudentController implements StudentView.Listener {
                 view.showProgress(model.progressInfo(), model.levels());
                 break;
             case "Mon profil":
-                List<LanguageInfo> tracks = model.hasSubscription()
-                        ? model.subscriptionLanguages()
-                        : model.state().availableProgrammingLanguages();
+                List<LanguageInfo> tracks = model.state().availableProgrammingLanguages();
                 if (tracks.isEmpty()) {
                     tracks = ProgrammingLanguages.all();
                 }
-                view.showProfile(model.profile(), StudentModel.availableLanguages(), tracks,
-                        model.teachers(), model.subscription());
+                view.showProfile(model.profile(), StudentModel.availableLanguages(), tracks);
                 break;
             default:
-                view.showHome(model.summary(), model.hasSubscription());
+                view.showHome(model.summary());
                 break;
         }
     }
@@ -87,10 +72,6 @@ public final class StudentController implements StudentView.Listener {
 
     @Override
     public void onOpenCourse(CourseInfo course) {
-        if (!model.hasSubscription()) {
-            view.showSubscriptionRequired("Mes cours");
-            return;
-        }
         if (course != null && !model.levelUnlocked(course.level())) {
             view.showInfo("Ce niveau n'est pas encore accessible. Terminez le niveau "
                     + (course.level() - 1) + " pour le débloquer.");
@@ -107,10 +88,6 @@ public final class StudentController implements StudentView.Listener {
 
     @Override
     public void onOpenCourseById(String courseId) {
-        if (!model.hasSubscription()) {
-            view.showSubscriptionRequired("Mes cours");
-            return;
-        }
         CourseItem item = courseId == null ? null : model.state().course(courseId);
         if (item == null) {
             view.showError("Ce cours n'est plus disponible.");
@@ -132,10 +109,6 @@ public final class StudentController implements StudentView.Listener {
 
     @Override
     public void onCompleteCourse(CourseInfo course) {
-        if (!model.hasSubscription()) {
-            view.showSubscriptionRequired("Mes cours");
-            return;
-        }
         CourseItem item = course == null ? null : model.state().course(course.id());
         if (item == null) {
             view.showError("Ce cours n'est plus disponible.");
@@ -152,10 +125,6 @@ public final class StudentController implements StudentView.Listener {
 
     @Override
     public void onOpenExercise(ExerciseInfo exercise) {
-        if (!model.hasSubscription()) {
-            view.showSubscriptionRequired("Exercices");
-            return;
-        }
         if (exercise != null && !model.levelUnlocked(exercise.level())) {
             view.showInfo("Ce niveau n'est pas encore accessible. Terminez le niveau "
                     + (exercise.level() - 1) + " pour le débloquer.");
@@ -194,10 +163,6 @@ public final class StudentController implements StudentView.Listener {
 
     @Override
     public void onOpenReview() {
-        if (!model.hasSubscription()) {
-            view.showSubscriptionRequired("Ma progression");
-            return;
-        }
         view.setSelectedPage("Ma progression");
         view.showReview(model.dueReviews());
     }
@@ -209,10 +174,6 @@ public final class StudentController implements StudentView.Listener {
 
     @Override
     public void onOpenTest(int level) {
-        if (!model.hasSubscription()) {
-            view.showSubscriptionRequired("Tests");
-            return;
-        }
         if (model.heartsFor(level) <= 0) {
             view.showInfo(model.noHeartsMessage(level));
             return;
@@ -254,29 +215,6 @@ public final class StudentController implements StudentView.Listener {
             return;
         }
         view.showInfo("Profil mis \u00e0 jour.");
-        reload.run();
-    }
-
-    @Override
-    public void onSubscribe(String teacherUsername, String languageCode) {
-        String error = model.subscribe(teacherUsername, languageCode);
-        if (error != null) {
-            view.showError(error);
-            return;
-        }
-        view.showInfo("Abonnement activ\u00e9. Vos cours, exercices et tests sont "
-                + "maintenant accessibles.");
-        reload.run();
-    }
-
-    @Override
-    public void onUnsubscribe() {
-        String error = model.unsubscribe();
-        if (error != null) {
-            view.showError(error);
-            return;
-        }
-        view.showInfo("Abonnement r\u00e9sili\u00e9.");
         reload.run();
     }
 }

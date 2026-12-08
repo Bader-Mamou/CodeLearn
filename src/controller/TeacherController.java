@@ -56,17 +56,6 @@ public final class TeacherController implements TeacherView.Listener {
     }
 
     @Override
-    public void onRemoveStudent(String username) {
-        String error = model.removeStudent(username);
-        if (error != null) {
-            view.showError(error);
-            return;
-        }
-        view.showInfo("Étudiant retiré de vos abonnés.");
-        onNavigate("Suivi des apprenants");
-    }
-
-    @Override
     public void onLogout() {
         logout.run();
     }
@@ -174,18 +163,6 @@ public final class TeacherController implements TeacherView.Listener {
         }
         view.showInfo("Exercice supprim\u00e9.");
         onNavigate("Niveaux");
-    }
-
-    @Override
-    public void onSaveSubscriptionOffer(boolean free, String price) {
-        String error = model.updateSubscriptionOffer(free, price);
-        if (error != null) {
-            view.showError(error);
-            return;
-        }
-        view.showInfo(free ? "Abonnement gratuit activ\u00e9."
-                : "Abonnement payant mis \u00e0 jour.");
-        onNavigate("Mon profil");
     }
 
     @Override

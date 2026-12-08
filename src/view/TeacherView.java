@@ -17,14 +17,12 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
-import javafx.scene.control.RadioButton;
 import javafx.scene.control.Spinner;
 import javafx.scene.control.TableCell;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
-import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -93,10 +91,7 @@ public class TeacherView extends BorderPane {
 
         void onDeleteExercise(String id);
 
-        void onSaveSubscriptionOffer(boolean free, String price);
-
         void onSaveLevelSettings(String track, int level, String title, String description, int passThreshold);
-        void onRemoveStudent(String username);
     }
 
     private final TopBar topBar;
@@ -272,7 +267,7 @@ public class TeacherView extends BorderPane {
                         () -> requestNavigate("Niveaux")),
                 Ui.secondary("Suivre les étudiants", "users",
                         () -> requestNavigate("Suivi des apprenants")),
-                Ui.secondary("Configurer mon abonnement", "star",
+                Ui.secondary("Mon profil", "user",
                         () -> requestNavigate("Mon profil")));
         for (Node child : card.getChildren()) {
             if (child instanceof Button button) {
@@ -1540,29 +1535,7 @@ public class TeacherView extends BorderPane {
         last.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().lastActivity()));
         last.setPrefWidth(260);
 
-        TableColumn<StudentOverview, Void> actions = new TableColumn<>("ACTIONS");
-        actions.setPrefWidth(120);
-        actions.setCellFactory(column -> new TableCell<>() {
-            private final Button remove = Ui.secondary("Retirer", "trash",
-                    () -> {
-                        StudentOverview student = getTableView().getItems().get(getIndex());
-                        if (student == null || listener == null) {
-                            return;
-                        }
-                        if (Alerts.confirm(this, "Retirer l'étudiant",
-                                "Retirer " + student.name() + " de vos abonnés ?")) {
-                            listener.onRemoveStudent(student.username());
-                        }
-                    });
-
-            @Override
-            protected void updateItem(Void item, boolean empty) {
-                super.updateItem(item, empty);
-                setGraphic(empty ? null : remove);
-            }
-        });
-
-        table.getColumns().addAll(name, username, track, progress, last, actions);
+        table.getColumns().addAll(name, username, track, progress, last);
         FilteredList<StudentOverview> filteredStudents = new FilteredList<>(
                 FXCollections.observableArrayList(students), student -> true);
         table.setItems(filteredStudents);
@@ -1582,7 +1555,7 @@ public class TeacherView extends BorderPane {
         HBox filters = Ui.filterBar(studentSearch, studentLanguageFilter);
 
         setPage(Ui.page("Suivi des apprenants",
-                "La progression et la dernière activité des étudiants abonnés à votre offre.",
+                "La progression et la dernière activité des étudiants de vos langages.",
                 null, filters, table));
     }
 
@@ -1621,8 +1594,9 @@ public class TeacherView extends BorderPane {
                 identity(profile.name(), "Enseignant"),
                 Ui.divider(),
                 infoRow("Identifiant", profile.username()),
-                infoRow("Abonnés", String.valueOf(profile.subscribers())),
-                infoRow("Tarif actuel", profile.subscriptionLabel()));
+                infoRow("Étudiants", String.valueOf(profile.students())));
+        identityCard.setMinWidth(300);
+        identityCard.setPrefWidth(320);
 
         HBox languageBadges = Ui.hbox(8);
         if (profile.languages().isEmpty()) {
@@ -1633,65 +1607,22 @@ public class TeacherView extends BorderPane {
                         Ui.badge(ProgrammingLanguages.label(code), "badge-moss"));
             }
         }
-        identityCard.getChildren().addAll(Ui.divider(),
-                Ui.label("Langages enseignés", "title-sm"), languageBadges);
-        identityCard.setMinWidth(300);
-        identityCard.setPrefWidth(320);
 
-        ToggleGroup group = new ToggleGroup();
-        RadioButton free = new RadioButton("Abonnement gratuit");
-        RadioButton paid = new RadioButton("Abonnement payant");
-        free.setToggleGroup(group);
-        paid.setToggleGroup(group);
-        if (profile.freeSubscription()) {
-            free.setSelected(true);
-        } else {
-            paid.setSelected(true);
-        }
-
-        TextField price = new TextField(profile.freeSubscription()
-                ? "" : String.valueOf(profile.subscriptionPrice()));
-        price.setPromptText("Prix en dinars algériens (DA)");
-        price.getStyleClass().add("field");
-        price.setDisable(profile.freeSubscription());
-        VBox priceField = Ui.formField("PRIX (DA)", price);
-        Ui.setRequired(priceField, !profile.freeSubscription());
-
-        group.selectedToggleProperty().addListener((observable, oldValue, newValue) -> {
-            boolean freeSelected = newValue == free;
-            price.setDisable(freeSelected);
-            Ui.setRequired(priceField, !freeSelected);
-            if (freeSelected) {
-                price.clear();
-            }
-        });
-
-        Button save = Ui.primary("Enregistrer l'offre", "check", () -> {
-            boolean freeOffer = group.getSelectedToggle() == null
-                    || group.getSelectedToggle() == free;
-            if (listener != null) {
-                listener.onSaveSubscriptionOffer(freeOffer, price.getText());
-            }
-        });
-        save.setMaxWidth(Double.MAX_VALUE);
-
-        VBox offer = Ui.card(
-                Ui.hbox(10, Icons.icon("star", 17, "#4A7C59"),
-                        Ui.label("Abonnement des étudiants", "title-sm")),
+        VBox languagesCard = Ui.card(
+                Ui.hbox(10, Icons.icon("layers", 17, "#4A7C59"),
+                        Ui.label("Langages enseignés", "title-sm")),
                 Ui.divider(),
-                Ui.wrapped(Ui.label("Choisissez si l'accès à vos cours, exercices et tests "
-                        + "est gratuit ou payant.", "muted")),
-                Ui.hbox(20, free, paid),
-                priceField,
-                Ui.banner("Le tarif est affiché aux étudiants avant leur abonnement.", true),
-                save);
-        offer.setMaxWidth(Double.MAX_VALUE);
+                Ui.wrapped(Ui.label("Chaque langage est rattaché à un seul enseignant. "
+                        + "Les étudiants qui apprennent ces langages suivent automatiquement "
+                        + "vos cours, exercices et tests.", "muted")),
+                languageBadges);
+        languagesCard.setMaxWidth(Double.MAX_VALUE);
 
-        HBox content = Ui.hbox(18, offer, identityCard);
-        HBox.setHgrow(offer, Priority.ALWAYS);
+        HBox content = Ui.hbox(18, languagesCard, identityCard);
+        HBox.setHgrow(languagesCard, Priority.ALWAYS);
 
         setPage(Ui.page("Mon profil",
-                "Gérez votre offre d'abonnement et consultez votre compte enseignant.",
+                "Consultez votre compte enseignant et les langages qui vous sont attribués.",
                 null, content));
     }
 

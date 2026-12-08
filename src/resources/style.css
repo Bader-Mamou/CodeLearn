@@ -236,6 +236,17 @@
     -fx-border-width: 1;
     -fx-padding: 18;
 }
+.card-locked {
+    -fx-background-color: -sand-soft;
+    -fx-background-radius: 16;
+    -fx-border-color: -sand-deep;
+    -fx-border-radius: 16;
+    -fx-border-width: 1;
+    -fx-padding: 18;
+}
+.card-locked .label {
+    -fx-text-fill: -muted;
+}
 .filter-bar {
     -fx-background-color: -paper;
     -fx-background-radius: 16;

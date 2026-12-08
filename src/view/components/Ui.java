@@ -230,6 +230,13 @@ public final class Ui {
         return box;
     }
 
+    /** Applies the greyed-out visual state of a locked card or row to the whole node. */
+    public static void setLocked(Node node) {
+        if (node != null) {
+            node.getStyleClass().add("card-locked");
+        }
+    }
+
     public static VBox formField(String labelText, Node field) {
         return formField(labelText, field, true);
     }

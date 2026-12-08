@@ -712,7 +712,7 @@ public class AdminView extends BorderPane {
 
         Button add = Ui.primary("Créer un enseignant", "plus", () -> teacherDialog(null, languages));
         VBox page = Ui.page("Enseignants",
-                "Créez les comptes enseignants et attribuez leurs langages.",
+                "Créez les comptes enseignants et attribuez chaque langage à un seul enseignant.",
                 add, filters, table);
         page.setSpacing(16);
         setPage(page);
@@ -785,7 +785,9 @@ public class AdminView extends BorderPane {
                     Ui.banner("Le compte démarre sans cours, exercice ni test : "
                             + "l'enseignant créera son propre contenu.", true));
         }
-        form.getChildren().add(Ui.formField("LANGAGES ENSEIGNÉS", languagesBox));
+        form.getChildren().addAll(
+                Ui.banner("Chaque langage ne peut être attribué qu'à un seul enseignant.", true),
+                Ui.formField("LANGAGES ENSEIGNÉS", languagesBox));
         form.setPadding(new Insets(12, 4, 4, 4));
         form.setPrefWidth(440);
 

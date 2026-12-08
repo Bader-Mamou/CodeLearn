@@ -71,7 +71,7 @@ public final class TeacherModel {
                         new StatInfo("Étudiants", String.valueOf(students.size()), Tone.PURPLE),
                         new StatInfo("Cours", String.valueOf(courses.size()), Tone.GREEN),
                         new StatInfo("Langages", String.valueOf(languages().size()), Tone.AMBER),
-                        new StatInfo("Abonnement", profile.subscriptionLabel(), Tone.AMBER)),
+                        new StatInfo("Questions", String.valueOf(questions().size()), Tone.AMBER)),
                 activities(), languageInfos(), courses, students);
     }
 
@@ -80,15 +80,7 @@ public final class TeacherModel {
         UserAccount user = state.user(session.username());
         String name = user == null ? session.displayName() : user.name();
         List<String> languages = user == null ? List.of() : user.languages();
-        boolean free = user == null || user.freeSubscription();
-        int price = user == null ? 0 : user.subscriptionPrice();
-        return new TeacherProfileInfo(name, session.username(), languages, free, price,
-                state.subscriptionsFor(session.username()).size());
-    }
-
-    /** Updates the offer displayed to students before they subscribe. */
-    public String updateSubscriptionOffer(boolean free, String price) {
-        return state.updateSubscriptionOffer(session.username(), free, price);
+        return new TeacherProfileInfo(name, session.username(), languages, students().size());
     }
 
     public List<CourseItem> courses() {
@@ -201,8 +193,7 @@ public final class TeacherModel {
     public List<StudentOverview> students() {
         List<StudentOverview> result = new ArrayList<>();
         for (UserAccount user : state.students()) {
-            Subscription subscription = mySubscription(user);
-            if (subscription == null) {
+            if (!followsMyLanguages(user)) {
                 continue;
             }
             StudentProgress progress = state.progress(user.username());
@@ -211,39 +202,23 @@ public final class TeacherModel {
                     ? "\u2014"
                     : activities.get(0).title();
             result.add(new StudentOverview(user.name(), user.username(),
-                    ProgrammingLanguages.label(subscription.language()),
+                    ProgrammingLanguages.label(user.track()),
                     progress.percent(), last));
         }
         result.sort(Comparator.comparing(StudentOverview::name));
         return result;
     }
 
-    /** Removes a student from the logged-in teacher's subscribers. */
-    public String removeStudent(String studentUsername) {
-        UserAccount student = state.user(studentUsername);
-        if (student == null) {
-            return "Étudiant introuvable.";
-        }
-        if (mySubscription(student) == null) {
-            return "Cet étudiant n'est pas abonné à votre offre.";
-        }
-        return state.unsubscribe(studentUsername);
-    }
-
-    /** The student's subscription when it belongs to the logged-in teacher. */
-    private Subscription mySubscription(UserAccount user) {
-        Subscription subscription = state.subscription(user.username());
-        if (subscription == null
-                || !subscription.teacherUsername().equalsIgnoreCase(session.username())) {
-            return null;
-        }
-        return subscription;
+    /** True when the student learns one of the languages taught by this teacher. */
+    private boolean followsMyLanguages(UserAccount user) {
+        return user != null && user.role() == Role.STUDENT
+                && user.track() != null && languages().contains(user.track());
     }
 
     private List<ActivityInfo> activities() {
         List<ActivityInfo> result = new ArrayList<>();
         for (UserAccount user : state.students()) {
-            if (mySubscription(user) == null) {
+            if (!followsMyLanguages(user)) {
                 continue;
             }
             for (ActivityInfo activity : state.progress(user.username()).activities()) {
@@ -311,8 +286,7 @@ public final class TeacherModel {
 
                 int studentCount = 0;
                 for (UserAccount user : state.students()) {
-                    Subscription sub = mySubscription(user);
-                    if (sub != null && sub.language().equalsIgnoreCase(code)) {
+                    if (followsMyLanguages(user) && user.track().equalsIgnoreCase(code)) {
                         StudentProgress p = state.progress(user.username());
                         int studentLevel = p.levelTestPassed(2) ? 3
                                 : p.levelTestPassed(1) ? 2 : 1;

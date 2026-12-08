@@ -1,7 +1,5 @@
 package model;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -15,12 +13,10 @@ import java.util.Set;
 /**
  * Mutable learning state of one student: completed courses and exercises,
  * per-level best test scores, the recent activity feed, real active days for
- * the streak and the questions scheduled for spaced review.
+ * the streak and the questions scheduled for spaced review. It lives in memory
+ * for the duration of the session; the app has no persistent storage.
  */
-public final class StudentProgress implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public final class StudentProgress {
 
     /** Minimum score required to pass a level test. */
     public static final int PASS_THRESHOLD = 60;
@@ -34,7 +30,6 @@ public final class StudentProgress implements Serializable {
     /** Delay before a missed question comes back in the review queue. */
     public static final long REVIEW_DELAY_MS = 24L * 60 * 60 * 1000;
 
-    private final String owner;
     private final Set<String> completedCourses = new LinkedHashSet<>();
     private final Set<String> completedExercises = new LinkedHashSet<>();
     private final Set<String> activeDays = new LinkedHashSet<>();
@@ -45,11 +40,6 @@ public final class StudentProgress implements Serializable {
     private long lastHeartLossAt = 0L;
 
     public StudentProgress() {
-        this(null);
-    }
-
-    public StudentProgress(String owner) {
-        this.owner = owner;
     }
 
     public Set<String> completedCourses() {
@@ -126,7 +116,6 @@ public final class StudentProgress implements Serializable {
         int current = hearts(maxHearts, refillMs);
         hearts = Math.max(0, current - 1);
         lastHeartLossAt = System.currentTimeMillis();
-        persist();
         return hearts(maxHearts, refillMs);
     }
 
@@ -151,7 +140,6 @@ public final class StudentProgress implements Serializable {
         boolean added = completedCourses.add(key);
         if (added) {
             addActivity(activity);
-            persist();
         }
         return added;
     }
@@ -160,7 +148,6 @@ public final class StudentProgress implements Serializable {
         boolean added = completedExercises.add(key);
         if (added) {
             addActivity(activity);
-            persist();
         }
         return added;
     }
@@ -168,7 +155,6 @@ public final class StudentProgress implements Serializable {
     public void addTestScore(int level, int score, ActivityInfo activity) {
         bestTestScores.merge(level, score, Math::max);
         addActivity(activity);
-        persist();
     }
 
     public int bestLevelScore(int level) {
@@ -198,10 +184,9 @@ public final class StudentProgress implements Serializable {
                 ZoneId.systemDefault()).toString());
     }
 
-    /** Adds an activity and immediately persists it (used by reviews). */
+    /** Adds an activity to the recent-activity feed (used by reviews). */
     public void logActivity(ActivityInfo activity) {
         addActivity(activity);
-        persist();
     }
 
     /* ---------------------------------------------------------- reviews */
@@ -214,12 +199,10 @@ public final class StudentProgress implements Serializable {
         for (int i = 0; i < reviews.size(); i++) {
             if (reviews.get(i).key().equals(entry.key())) {
                 reviews.set(i, entry);
-                persist();
                 return;
             }
         }
         reviews.add(entry);
-        persist();
     }
 
     /** Due reviews for the current teacher/track, oldest first. */
@@ -253,7 +236,6 @@ public final class StudentProgress implements Serializable {
                 }
             }
         }
-        persist();
     }
 
     /** Removes a review once the same question is answered correctly in a test. */
@@ -261,9 +243,7 @@ public final class StudentProgress implements Serializable {
         if (key == null) {
             return;
         }
-        if (reviews.removeIf(item -> item.key().equals(key))) {
-            persist();
-        }
+        reviews.removeIf(item -> item.key().equals(key));
     }
 
     /* --------------------------------------------------------- summary */
@@ -306,9 +286,5 @@ public final class StudentProgress implements Serializable {
             return minutes + "min";
         }
         return (minutes / 60) + "h " + (minutes % 60) + "min";
-    }
-
-    private void persist() {
-        ProgressStore.save(owner, this);
     }
 }

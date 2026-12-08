@@ -5,7 +5,7 @@ import java.util.List;
 /** A question missed in a test and scheduled for spaced review. */
 public record ReviewEntry(String key, String teacher, String track, int level, int index,
                           String prompt, List<String> options, int correctIndex,
-                          long dueAt, int attempts) implements java.io.Serializable {
+                          long dueAt, int attempts) {
 
     public ReviewEntry {
         options = options == null ? List.of() : List.copyOf(options);

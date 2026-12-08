@@ -40,11 +40,6 @@ public final class StudentModel {
 
     /** Programming language chosen by the student (defaults to Java). */
     public String trackCode() {
-        Subscription subscription = subscription();
-        if (subscription != null && subscription.language() != null
-                && !subscription.language().isBlank()) {
-            return subscription.language();
-        }
         String code = session.programmingLanguage();
         return code == null || code.isBlank() ? "java" : code;
     }
@@ -63,31 +58,20 @@ public final class StudentModel {
         return state.progress(session.username());
     }
 
-    /** Teachers that can be chosen by the student, with their assigned languages. */
-    public List<TeacherAccount> teachers() {
-        List<TeacherAccount> teachers = new ArrayList<>();
-        for (UserAccount user : state.users()) {
-            if (user.role() == Role.TEACHER) {
-                teachers.add(new TeacherAccount(user.name(), user.username(), user.languages(),
-                        user.freeSubscription(), user.subscriptionPrice()));
-            }
-        }
-        return teachers;
+    /** Teacher responsible for the student's programming language, if any. */
+    public UserAccount teacher() {
+        return state.teacherFor(trackCode());
     }
 
-    /** Active subscription of the student, or {@code null} if none exists. */
-    public Subscription subscription() {
-        return state.subscription(session.username());
+    /** Display name of the teacher responsible for the chosen language. */
+    public String teacherName() {
+        return state.teacherNameFor(trackCode());
     }
 
-    public boolean hasSubscription() {
-        return subscription() != null;
-    }
-
-    /** Username of the teacher the student is subscribed to, if any. */
-    private String subscribedTeacher() {
-        Subscription subscription = subscription();
-        return subscription == null ? null : subscription.teacherUsername();
+    /** Username of the teacher responsible for the chosen language, if any. */
+    private String teacherUsername() {
+        UserAccount teacher = teacher();
+        return teacher == null ? null : teacher.username();
     }
 
     /** Message displayed when a level test is failed and a heart is lost. */
@@ -113,34 +97,6 @@ public final class StudentModel {
         }
         return "Vous n'avez plus de coeurs pour ce test. Le prochain coeur reviendra dans "
                 + hours + (hours == 1 ? " heure." : " heures.");
-    }
-
-    /** Languages taught by the teacher the student is subscribed to. */
-    public List<LanguageInfo> subscriptionLanguages() {
-        Subscription subscription = subscription();
-        if (subscription == null) {
-            return List.of();
-        }
-        UserAccount teacher = state.user(subscription.teacherUsername());
-        if (teacher == null) {
-            return List.of();
-        }
-        List<LanguageInfo> result = new ArrayList<>();
-        for (String code : teacher.languages()) {
-            LanguageInfo info = ProgrammingLanguages.find(code);
-            if (info != null) {
-                result.add(info);
-            }
-        }
-        return result;
-    }
-
-    public String subscribe(String teacherUsername, String languageCode) {
-        return state.subscribe(session.username(), teacherUsername, languageCode);
-    }
-
-    public String unsubscribe() {
-        return state.unsubscribe(session.username());
     }
 
     public StudentSummary summary() {
@@ -322,9 +278,6 @@ public final class StudentModel {
 
     /** The next course, exercise, test or review the student should work on. */
     public NextStep nextStep() {
-        if (!hasSubscription()) {
-            return null;
-        }
         int due = dueReviewCount();
         if (due > 0) {
             return new NextStep(NextStep.REVIEW,
@@ -333,11 +286,9 @@ public final class StudentModel {
                             : " question(s) \u00e0 revoir avant de continuer."),
                     english() ? "Review" : "R\u00e9viser", null, 0);
         }
-        String teacher = subscribedTeacher();
         int level = currentLevel();
-        for (CourseItem item : state.coursesFor(teacher)) {
-            if (item.track().equals(trackCode()) && item.level() == level
-                    && !courseCompleted(item)) {
+        for (CourseItem item : state.coursesForTrack(trackCode())) {
+            if (item.level() == level && !courseCompleted(item)) {
                 return new NextStep(NextStep.COURSE,
                         english() ? "Continue with a course" : "Continuer un cours",
                         item.title(), english() ? "Open course" : "Ouvrir le cours",
@@ -379,9 +330,9 @@ public final class StudentModel {
         return current;
     }
 
-    /** Active test configuration for a specific level (from the subscribed teacher). */
+    /** Active test configuration for a specific level (from the language teacher). */
     public TestConfig testConfig(int level) {
-        String teacher = subscribedTeacher();
+        String teacher = teacherUsername();
         return teacher == null
                 ? TestConfig.defaults()
                 : state.testConfig(teacher, trackCode(), level);
@@ -435,23 +386,17 @@ public final class StudentModel {
      * the level, and the level test (score above configured threshold) are done.
      */
     public boolean levelCompleted(int level) {
-        String teacher = subscribedTeacher();
-        if (teacher == null) {
-            return false;
-        }
         StudentProgress progress = progress();
-        List<CourseItem> levelCourses = state.coursesFor(teacher).stream()
-                .filter(course -> course.track().equals(trackCode())
-                        && course.level() == level)
+        List<CourseItem> levelCourses = state.coursesForTrack(trackCode()).stream()
+                .filter(course -> course.level() == level)
                 .toList();
         boolean allCoursesDone = levelCourses.stream().allMatch(course ->
                 progress.completedCourses().contains(courseKey(course)));
         if (!allCoursesDone) {
             return false;
         }
-        List<ExerciseItem> levelExercises = state.exercisesFor(teacher).stream()
-                .filter(exercise -> exercise.track().equals(trackCode())
-                        && exercise.level() == level)
+        List<ExerciseItem> levelExercises = state.exercisesForTrack(trackCode()).stream()
+                .filter(exercise -> exercise.level() == level)
                 .toList();
         boolean allExercisesDone = levelExercises.stream().allMatch(exercise ->
                 progress.completedExercises().contains(exerciseKey(exercise.id())));
@@ -509,15 +454,8 @@ public final class StudentModel {
     /* ============================================================== COURSES */
 
     public List<CourseInfo> courses() {
-        String teacher = subscribedTeacher();
-        if (teacher == null) {
-            return List.of();
-        }
         List<CourseInfo> result = new ArrayList<>();
-        for (CourseItem item : state.coursesFor(teacher)) {
-            if (!item.track().equals(trackCode())) {
-                continue;
-            }
+        for (CourseItem item : state.coursesForTrack(trackCode())) {
             result.add(courseInfo(item));
         }
         return result;
@@ -548,16 +486,9 @@ public final class StudentModel {
     /* ============================================================ EXERCISES */
 
     public List<ExerciseInfo> exercises() {
-        String teacher = subscribedTeacher();
-        if (teacher == null) {
-            return List.of();
-        }
         StudentProgress progress = progress();
         List<ExerciseInfo> result = new ArrayList<>();
-        for (ExerciseItem item : state.exercisesFor(teacher)) {
-            if (!item.track().equals(trackCode())) {
-                continue;
-            }
+        for (ExerciseItem item : state.exercisesForTrack(trackCode())) {
             result.add(new ExerciseInfo(item.id(), item.level(), item.title(), item.description(),
                     item.difficulty(), toneForLevel(item.difficulty()),
                     progress.completedExercises().contains(exerciseKey(item.id())),
@@ -595,10 +526,6 @@ public final class StudentModel {
     }
 
     public TestResult submitExercise(ExerciseInfo exercise, String code) {
-        if (!hasSubscription()) {
-            return new TestResult(false, 0,
-                    "Abonnez-vous à un enseignant pour accéder aux exercices.");
-        }
         if (code == null || code.isBlank()) {
             return new TestResult(false, 0, "\u00c9crivez votre solution avant de la v\u00e9rifier.");
         }
@@ -725,14 +652,11 @@ public final class StudentModel {
     /* ============================================================== TESTS */
 
     public List<TestQuestion> testQuestions(int level) {
-        String teacher = subscribedTeacher();
+        String teacher = teacherUsername();
         return teacher == null ? List.of() : state.questions(teacher, trackCode(), level);
     }
 
     public List<LevelTestInfo> levelTests() {
-        if (!hasSubscription()) {
-            return List.of();
-        }
         StudentTexts t = StudentTexts.forLanguage(session.language());
         List<LevelTestInfo> result = new ArrayList<>();
         for (int level = 1; level <= LEVEL_COUNT; level++) {
@@ -752,10 +676,6 @@ public final class StudentModel {
     }
 
     public TestResult submitTest(int level, List<Integer> selectedOptions, boolean timedOut) {
-        if (!hasSubscription()) {
-            return new TestResult(false, 0,
-                    "Abonnez-vous à un enseignant pour accéder aux tests.");
-        }
         List<TestQuestion> questions = testQuestions(level);
         if (questions.isEmpty()) {
             return new TestResult(false, 0, "Aucun test n'est disponible pour ce niveau.");
@@ -794,7 +714,7 @@ public final class StudentModel {
                 progress().resolveReview(key);
                 continue;
             }
-            progress().scheduleReview(new ReviewEntry(key, subscribedTeacher(), trackCode(),
+            progress().scheduleReview(new ReviewEntry(key, teacherUsername(), trackCode(),
                     level, answer.index(), answer.prompt(), answer.options(),
                     answer.correctIndex(), reviewDue, 0));
         }
@@ -826,7 +746,7 @@ public final class StudentModel {
 
     /** Questions missed in previous tests and due for revision now. */
     public List<ReviewEntry> dueReviews() {
-        return progress().dueReviews(subscribedTeacher(), trackCode(), System.currentTimeMillis());
+        return progress().dueReviews(teacherUsername(), trackCode(), System.currentTimeMillis());
     }
 
     /** Number of reviews due now. */
@@ -855,12 +775,10 @@ public final class StudentModel {
         int percent = progress.percent();
         int done = 0;
         int total = 0;
-        for (CourseItem item : state.coursesFor(subscribedTeacher())) {
-            if (item.track().equals(trackCode())) {
-                total++;
-                if (progress.completedCourses().contains(courseKey(item))) {
-                    done++;
-                }
+        for (CourseItem item : state.coursesForTrack(trackCode())) {
+            total++;
+            if (progress.completedCourses().contains(courseKey(item))) {
+                done++;
             }
         }
         String note = "Niveau " + currentLevel() + " sur " + LEVEL_COUNT + " \u00b7 "
@@ -899,11 +817,9 @@ public final class StudentModel {
             default -> t.l1Name();
         };
         String levelName = currentLevelName;
-        UserAccount user = state.user(session.username());
         return new ProfileInfo(userName(), "\u00c9tudiant", trackLabel(),
                 "Niveau " + currentLevel() + " \u2014 " + levelName,
-                session.language(), trackCode(),
-                user == null ? null : user.teacherUsername());
+                session.language(), trackCode(), teacherName());
     }
 
     /** Saves the profile fields edited from the student profile page. */
@@ -915,12 +831,8 @@ public final class StudentModel {
         if (name == null || name.isBlank()) {
             return "Le nom est obligatoire.";
         }
-        Subscription subscription = subscription();
-        if (subscription != null && track != null && !track.isBlank()) {
-            UserAccount teacher = state.user(subscription.teacherUsername());
-            if (teacher != null && !teacher.languages().contains(track)) {
-                return "Choisissez un langage enseigné par votre enseignant.";
-            }
+        if (track != null && !track.isBlank() && state.teacherFor(track) == null) {
+            return "Ce langage n'est pas encore enseigné.";
         }
         user.setName(name.trim());
         if (language != null && !language.isBlank()) {

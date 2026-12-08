@@ -16,7 +16,6 @@ public final class AppState {
     private final List<ExerciseItem> exercises = new ArrayList<>();
     private final Map<String, List<TestQuestion>> questions = new HashMap<>();
     private final Map<String, StudentProgress> progress = new HashMap<>();
-    private final Map<String, Subscription> subscriptions = new HashMap<>();
     private final Map<String, String> levelNames = new HashMap<>();
     private final Map<String, String> levelDescriptions = new HashMap<>();
     private final Map<String, Integer> levelThresholds = new HashMap<>();
@@ -30,7 +29,6 @@ public final class AppState {
         seedExercises();
         seedQuestions();
         seedProgress();
-        seedSubscriptions();
     }
 
     /* --------------------------------------------------------------- session */
@@ -136,6 +134,12 @@ public final class AppState {
         if (role == Role.TEACHER && (languages == null || languages.isEmpty())) {
             return "S\u00e9lectionnez au moins un langage enseign\u00e9.";
         }
+        if (role == Role.TEACHER) {
+            String conflict = teacherLanguageConflict(trimmedUsername, languages);
+            if (conflict != null) {
+                return conflict;
+            }
+        }
 
         UserAccount account = new UserAccount(trimmedUsername, password, trimmedName, role,
                 "Actif", "fr", track == null || track.isBlank() ? "java" : track,
@@ -157,6 +161,12 @@ public final class AppState {
         }
         if (user.role() == Role.TEACHER && (languages == null || languages.isEmpty())) {
             return "S\u00e9lectionnez au moins un langage enseign\u00e9.";
+        }
+        if (user.role() == Role.TEACHER) {
+            String conflict = teacherLanguageConflict(user.username(), languages);
+            if (conflict != null) {
+                return conflict;
+            }
         }
         boolean changesPassword = password != null && !password.isBlank();
         if (changesPassword && password.length() < 8) {
@@ -186,21 +196,11 @@ public final class AppState {
         }
         users.remove(user);
         progress.remove(user.username());
-        ProgressStore.delete(user.username());
-        SectionStore.delete(user.username());
         if (user.role() == Role.TEACHER) {
             courses.removeIf(course -> sameUsername(course.ownerUsername(), user.username()));
             exercises.removeIf(exercise -> sameUsername(exercise.ownerUsername(), user.username()));
             String prefix = (user.username() == null ? "" : user.username().toLowerCase()) + "|";
             questions.keySet().removeIf(key -> key.startsWith(prefix));
-        }
-        subscriptions.entrySet().removeIf(entry ->
-                sameUsername(entry.getKey(), user.username())
-                        || sameUsername(entry.getValue().teacherUsername(), user.username()));
-        for (UserAccount other : users) {
-            if (sameUsername(other.teacherUsername(), user.username())) {
-                other.setTeacherUsername(null);
-            }
         }
         return null;
     }
@@ -214,8 +214,7 @@ public final class AppState {
         List<TeacherAccount> teachers = new ArrayList<>();
         for (UserAccount user : users) {
             if (user.role() == Role.TEACHER) {
-                teachers.add(new TeacherAccount(user.name(), user.username(), user.languages(),
-                        user.freeSubscription(), user.subscriptionPrice()));
+                teachers.add(new TeacherAccount(user.name(), user.username(), user.languages()));
             }
         }
         return teachers;
@@ -242,92 +241,45 @@ public final class AppState {
         return available;
     }
 
-    /* ---------------------------------------------------------- subscriptions */
+    /* --------------------------------------------------- language assignment */
 
-    /** Active subscription of a student, or {@code null} if none exists. */
-    public Subscription subscription(String studentUsername) {
-        UserAccount student = user(studentUsername);
-        return student == null ? null : subscriptions.get(student.username());
-    }
-
-    /** Active subscriptions addressed to one teacher. */
-    public List<Subscription> subscriptionsFor(String teacherUsername) {
-        List<Subscription> result = new ArrayList<>();
-        for (Subscription subscription : subscriptions.values()) {
-            if (sameUsername(subscription.teacherUsername(), teacherUsername)) {
-                result.add(subscription);
+    /**
+     * Teacher responsible for a programming language, or {@code null} when no
+     * teacher is assigned yet. A language is taught by at most one teacher.
+     */
+    public UserAccount teacherFor(String track) {
+        if (track == null || track.isBlank()) {
+            return null;
+        }
+        for (UserAccount user : users) {
+            if (user.role() == Role.TEACHER && user.languages().contains(track)) {
+                return user;
             }
         }
-        return result;
+        return null;
+    }
+
+    /** Display name of the teacher responsible for a language, or an em dash. */
+    public String teacherNameFor(String track) {
+        UserAccount teacher = teacherFor(track);
+        return teacher == null ? "—" : teacher.name();
     }
 
     /**
-     * Subscribes a student to a teacher for one of the teacher's languages.
-     * A new subscription replaces the student's previous one.
+     * Ensures a language is taught by at most one teacher. A teacher may teach
+     * several languages, but two teachers cannot share the same one.
      */
-    public String subscribe(String studentUsername, String teacherUsername, String language) {
-        UserAccount student = user(studentUsername);
-        if (student == null || student.role() != Role.STUDENT) {
-            return "Étudiant introuvable.";
-        }
-        UserAccount teacher = user(teacherUsername);
-        if (teacher == null || teacher.role() != Role.TEACHER) {
-            return "Choisissez un enseignant valide.";
-        }
-        if (language == null || !teacher.languages().contains(language)) {
-            return "Choisissez un langage enseigné par cet enseignant.";
-        }
-        boolean free = teacher.freeSubscription();
-        int price = free ? 0 : teacher.subscriptionPrice();
-        subscriptions.put(student.username(), new Subscription(student.username(),
-                teacher.username(), language, free, price));
-        student.setTeacherUsername(teacher.username());
-        student.setTrack(language);
-        return null;
-    }
-
-    /** Cancels the student's active subscription. */
-    public String unsubscribe(String studentUsername) {
-        UserAccount student = user(studentUsername);
-        if (student == null) {
-            return "Étudiant introuvable.";
-        }
-        if (subscriptions.remove(student.username()) == null) {
-            return "Aucun abonnement actif.";
-        }
-        student.setTeacherUsername(null);
-        return null;
-    }
-
-    /** Updates the free/paid offer shown to students. */
-    public String updateSubscriptionOffer(String teacherUsername, boolean free,
-                                          String priceText) {
-        UserAccount teacher = user(teacherUsername);
-        if (teacher == null || teacher.role() != Role.TEACHER) {
-            return "Enseignant introuvable.";
-        }
-        int price = 0;
-        if (!free) {
-            String cleaned = priceText == null ? ""
-                    : priceText.trim().replace(" ", "").replace(",", ".");
-            if (cleaned.isEmpty()) {
-                return "Indiquez le prix de l'abonnement.";
-            }
-            try {
-                double value = Double.parseDouble(cleaned);
-                if (value <= 0) {
-                    return "Le prix doit être supérieur à 0 DA.";
+    private String teacherLanguageConflict(String username, List<String> languages) {
+        for (String code : languages) {
+            for (UserAccount other : users) {
+                if (other.role() == Role.TEACHER
+                        && !sameUsername(other.username(), username)
+                        && other.languages().contains(code)) {
+                    return "Le langage " + ProgrammingLanguages.label(code)
+                            + " est déjà enseigné par " + other.name() + ".";
                 }
-                if (value > 1_000_000) {
-                    return "Le prix ne peut pas dépasser 1 000 000 DA.";
-                }
-                price = (int) Math.round(value);
-            } catch (NumberFormatException exception) {
-                return "Prix invalide. Utilisez un nombre en dinars algériens.";
             }
         }
-        teacher.setFreeSubscription(free);
-        teacher.setSubscriptionPrice(price);
         return null;
     }
 
@@ -345,6 +297,13 @@ public final class AppState {
     public List<CourseItem> coursesFor(String teacherUsername) {
         return courses.stream()
                 .filter(course -> sameUsername(course.ownerUsername(), teacherUsername))
+                .toList();
+    }
+
+    /** Courses of a programming language, whatever their author. */
+    public List<CourseItem> coursesForTrack(String track) {
+        return courses.stream()
+                .filter(course -> track != null && course.track().equalsIgnoreCase(track))
                 .toList();
     }
 
@@ -436,6 +395,13 @@ public final class AppState {
     public List<ExerciseItem> exercisesFor(String teacherUsername) {
         return exercises.stream()
                 .filter(exercise -> sameUsername(exercise.ownerUsername(), teacherUsername))
+                .toList();
+    }
+
+    /** Exercises of a programming language, whatever their author. */
+    public List<ExerciseItem> exercisesForTrack(String track) {
+        return exercises.stream()
+                .filter(exercise -> track != null && exercise.track().equalsIgnoreCase(track))
                 .toList();
     }
 
@@ -735,10 +701,7 @@ public final class AppState {
     /* -------------------------------------------------------------- progress */
 
     public StudentProgress progress(String username) {
-        return progress.computeIfAbsent(username, key -> {
-            StudentProgress stored = ProgressStore.load(key);
-            return stored == null ? new StudentProgress(key) : stored;
-        });
+        return progress.computeIfAbsent(username, key -> new StudentProgress());
     }
 
     /* -------------------------------------------------------- level settings */
@@ -1498,16 +1461,5 @@ public final class AppState {
         // levels 2 and 3 stay locked until the student succeeds in a level test.
         StudentProgress etudiant = progress("etudiant");
         StudentProgress amine01 = progress("amine01");
-    }
-
-    private void seedSubscriptions() {
-        UserAccount student = user("amine01");
-        UserAccount teacher = user("sara02");
-        if (student != null && teacher != null) {
-            subscriptions.put(student.username(), new Subscription(student.username(),
-                    teacher.username(), "python", teacher.freeSubscription(),
-                    teacher.freeSubscription() ? 0 : teacher.subscriptionPrice()));
-            student.setTeacherUsername(teacher.username());
-        }
     }
 }

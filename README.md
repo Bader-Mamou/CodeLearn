@@ -52,9 +52,10 @@ rôle sur l'écran de connexion.
 | Enseignant | `karim03` | `1234` | JavaScript |
 | Administrateur | `admin` | `1234` | — |
 
-Le compte `amine01` est déjà abonné à `sara02` (offre gratuite), pour illustrer
-l'accès aux cours, exercices et tests. Le compte `etudiant` n'a aucun abonnement :
-ces pages restent verrouillées jusqu'à la souscription.
+Le compte `amine01` suit l'enseignant `sara02` pour le langage Python, et le compte
+`etudiant` suit l'enseignant `sara02` pour le langage Java. Chaque langage est
+enseigné par un seul enseignant dédié : les cours, exercices et tests se
+débloquent dès que l'étudiant choisit le langage de son parcours.
 
 Lorsqu'un administrateur crée un enseignant, il choisit son mot de passe. Le
 nouveau compte ne contient aucun cours, exercice ou test : chaque enseignant
@@ -81,10 +82,8 @@ travail.
 2. Choisir la langue de l'interface (**Français** ou **English**).
 3. Choisir le langage de programmation à apprendre parmi ceux enseignés par au
    moins un enseignant (Java, Python, JavaScript, C++, selon les affectations).
-4. S'abonner à un enseignant depuis **Mon profil** : l'offre peut être gratuite
-   ou payante, avec un prix affiché en dinars algériens (DA). Les pages
-   **Mes cours**, **Exercices** et **Tests** restent verrouillées tant qu'aucun
-   abonnement n'est actif.
+4. Le choix du langage débloque les cours, exercices et tests du parcours : chaque
+   langage est rattaché à un enseignant dédié.
 5. Le tableau de bord affiche la progression réelle : score moyen, tests
    réussis, temps total, niveau et activités.
 
@@ -117,16 +116,15 @@ Pages disponibles :
   résultat. Le meilleur score par niveau est conservé.
 - **Ma progression** : pourcentage, niveau et nombre de cours terminés.
 - **Mon profil** : modification du nom, de la langue de l'interface et du
-  langage de programmation (limité aux langages de l'enseignant choisi). Choix
-  d'un enseignant et d'un langage, souscription à l'offre gratuite ou payante,
-  affichage du tarif en dinars algériens et résiliation de l'abonnement.
+  langage de programmation (limité aux langages enseignés). L'enseignant dédié au
+  parcours est affiché dans le profil.
 
 ## Parcours enseignant
 
-- **Tableau de bord** : statistiques calculées à partir des étudiants abonnés
-  (étudiants, cours, langages, offre d'abonnement, taux de réussite), activités
-  récentes, progression des étudiants, actions rapides, aperçu des cours et
-  langages attribués.
+- **Tableau de bord** : statistiques calculées à partir des étudiants des
+  langages enseignés (étudiants, cours, langages, questions, taux de réussite),
+  activités récentes, progression des étudiants, actions rapides, aperçu des
+  cours et langages attribués.
 - **Gestion des cours** : ajout, modification et suppression de cours (langage,
   niveau 1 à 3 et description), limités aux langages attribués à l'enseignant.
   Chaque enseignant ne voit et ne gère que son propre contenu.
@@ -138,10 +136,9 @@ Pages disponibles :
   (énoncé, indice, quatre options et bonne réponse, niveau 1 à 3) pour chaque
   langage.
 - **Suivi des étudiants** : tableau de progression, parcours et dernière
-  activité des étudiants abonnés.
-- **Mon profil** : configuration de l'offre d'abonnement (gratuite ou payante)
-  et du prix en dinars algériens, avec aperçu du nombre d'abonnés et des
-  langages enseignés.
+  activité des étudiants des langages enseignés.
+- **Mon profil** : consultation du compte enseignant et des langages qui lui sont
+  attribués.
 
 ## Parcours administrateur
 

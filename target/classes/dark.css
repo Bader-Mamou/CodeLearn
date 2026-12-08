@@ -40,6 +40,17 @@
 .card {
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.38), 20, 0, 0, 6);
 }
+.card-locked {
+    -fx-background-color: -sand-soft;
+    -fx-background-radius: 16;
+    -fx-border-color: -sand-deep;
+    -fx-border-radius: 16;
+    -fx-border-width: 1;
+    -fx-padding: 18;
+}
+.card-locked .label {
+    -fx-text-fill: -muted;
+}
 .landing-feature-card {
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.32), 16, 0, 0, 5);
 }
