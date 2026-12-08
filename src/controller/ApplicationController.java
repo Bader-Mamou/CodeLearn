@@ -117,8 +117,8 @@ public final class ApplicationController implements LoginController.Listener,
 
     @Override
     public void onRegister(String name, String username, String password, String confirmation) {
-        if (password == null || password.length() < 4) {
-            showSignUpError("Le mot de passe doit contenir au moins 4 caractères.");
+        if (password == null || password.length() < 8) {
+            showSignUpError("Le mot de passe doit contenir au moins 8 caractères.");
             return;
         }
         if (!password.equals(confirmation)) {
@@ -246,7 +246,7 @@ public final class ApplicationController implements LoginController.Listener,
                 || !Objects.equals(language, studentLanguage)
                 || !Objects.equals(track, studentTrack)) {
             String trackLabel = ProgrammingLanguages.label(track);
-            StudentView view = new StudentView(language, trackLabel);
+            StudentView view = new StudentView(user, language, trackLabel);
             studentController = new StudentController(
                     new StudentModel(session, state), view, this::logout, this::reloadStudent);
             studentController.start();
@@ -255,7 +255,7 @@ public final class ApplicationController implements LoginController.Listener,
             studentTrack = track;
             setView(view);
         } else if (root.getChildren().isEmpty()) {
-            setView(new StudentView(language, ProgrammingLanguages.label(track)));
+            setView(new StudentView(user, language, ProgrammingLanguages.label(track)));
         }
     }
 

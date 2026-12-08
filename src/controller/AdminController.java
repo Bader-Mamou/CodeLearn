@@ -94,7 +94,7 @@ public final class AdminController implements AdminView.Listener {
             return;
         }
         view.showInfo("Enseignant \u00ab " + name.trim() + " \u00bb cr\u00e9\u00e9.\n"
-                + "Identifiant : " + username.trim()
+                + "Email : " + username.trim()
                 + " \u2014 mot de passe enregistr\u00e9. Le compte d\u00e9marre sans contenu.");
         onNavigate("Enseignants");
     }

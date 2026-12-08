@@ -4,7 +4,9 @@ import model.CourseInfo;
 import model.CourseItem;
 import model.ExerciseInfo;
 import model.LanguageInfo;
+import model.NextStep;
 import model.ProgrammingLanguages;
+import model.ReviewEntry;
 import model.StudentModel;
 import model.TestConfig;
 import model.TestResult;
@@ -160,6 +162,49 @@ public final class StudentController implements StudentView.Listener {
             return;
         }
         view.showExerciseDetail(exercise);
+    }
+
+    @Override
+    public void onOpenNextStep(NextStep step) {
+        if (step == null) {
+            return;
+        }
+        switch (step.kind()) {
+            case NextStep.COURSE:
+                onOpenCourseById(step.id());
+                break;
+            case NextStep.EXERCISE:
+                model.exercises().stream()
+                        .filter(exercise -> exercise.id().equals(step.id()))
+                        .findFirst()
+                        .ifPresentOrElse(this::onOpenExercise,
+                                () -> onNavigate("Exercices"));
+                break;
+            case NextStep.TEST:
+                onOpenTest(step.level());
+                break;
+            case NextStep.REVIEW:
+                onOpenReview();
+                break;
+            default:
+                onNavigate("Accueil");
+                break;
+        }
+    }
+
+    @Override
+    public void onOpenReview() {
+        if (!model.hasSubscription()) {
+            view.showSubscriptionRequired("Ma progression");
+            return;
+        }
+        view.setSelectedPage("Ma progression");
+        view.showReview(model.dueReviews());
+    }
+
+    @Override
+    public void onReviewAnswer(ReviewEntry entry, int selectedIndex) {
+        model.answerReview(entry, selectedIndex);
     }
 
     @Override

@@ -6,6 +6,7 @@ import javafx.collections.transformation.FilteredList;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -30,8 +31,11 @@ import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
+import javafx.stage.Screen;
+import javafx.stage.Window;
 import javafx.util.StringConverter;
 import model.AdminSummary;
+import model.AppState;
 import model.LanguageInfo;
 import model.ProgrammingLanguages;
 import model.Role;
@@ -314,7 +318,7 @@ public class AdminView extends BorderPane {
         form.setPadding(new Insets(12, 4, 4, 4));
         form.setPrefWidth(430);
 
-        dialog.getDialogPane().setContent(form);
+        dialog.getDialogPane().setContent(Ui.dialogContent(form));
         ButtonType save = new ButtonType("Ajouter", ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
 
@@ -373,7 +377,7 @@ public class AdminView extends BorderPane {
         name.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().name()));
         name.setPrefWidth(170);
 
-        TableColumn<UserAccount, String> username = new TableColumn<>("IDENTIFIANT");
+        TableColumn<UserAccount, String> username = new TableColumn<>("EMAIL");
         username.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().username()));
         username.setPrefWidth(130);
 
@@ -435,7 +439,7 @@ public class AdminView extends BorderPane {
         userStatusFilter.setPrefWidth(180);
         userStatusFilter.getStyleClass().add("field");
 
-        TextField userSearch = Ui.searchField("Rechercher un nom ou un identifiant…", query -> filteredUsers
+        TextField userSearch = Ui.searchField("Rechercher un nom ou une adresse email…", query -> filteredUsers
                 .setPredicate(user -> matchesUserFilter(user, query, userRoleFilter.getValue(), userStatusFilter.getValue())));
         userRoleFilter.valueProperty().addListener((observable, oldValue, newValue) -> filteredUsers
                 .setPredicate(user -> matchesUserFilter(user, userSearch.getText(), newValue, userStatusFilter.getValue())));
@@ -490,12 +494,13 @@ public class AdminView extends BorderPane {
         name.getStyleClass().add("field");
 
         TextField username = new TextField(editing ? existing.username() : "");
-        username.setPromptText("Identifiant");
+        username.setPromptText("Adresse email");
         username.getStyleClass().add("field");
         username.setDisable(editing);
 
         PasswordField password = new PasswordField();
-        password.setPromptText(editing ? "Laisser vide pour ne pas changer" : "Mot de passe");
+        password.setPromptText(editing ? "Laisser vide pour ne pas changer (8 caractères min.)"
+                : "8 caractères minimum");
         password.getStyleClass().add("field");
 
         PasswordField confirm = new PasswordField();
@@ -557,7 +562,7 @@ public class AdminView extends BorderPane {
         VBox form = new VBox(12);
         form.getChildren().addAll(
                 Ui.formField("NOM COMPLET", name),
-                Ui.formField("IDENTIFIANT", username));
+                Ui.formField("EMAIL", username));
         if (editing) {
             form.getChildren().add(Ui.optionalFormField("NOUVEAU MOT DE PASSE", password));
         } else {
@@ -573,25 +578,40 @@ public class AdminView extends BorderPane {
         form.setPadding(new Insets(12, 4, 4, 4));
         form.setPrefWidth(470);
 
-        dialog.getDialogPane().setContent(form);
+        dialog.getDialogPane().setContent(Ui.dialogContent(form));
         ButtonType save = new ButtonType(editing ? "Enregistrer" : "Créer",
                 ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
 
         Node saveButton = dialog.getDialogPane().lookupButton(save);
         saveButton.addEventFilter(ActionEvent.ACTION, event -> {
-            if (editing) {
-                return;
+            if (!editing) {
+                String email = username.getText() == null ? "" : username.getText().trim();
+                if (!AppState.isEmail(email)) {
+                    event.consume();
+                    Alerts.error(dialog.getDialogPane(),
+                            "Saisissez une adresse email valide.");
+                    return;
+                }
             }
-            if (password.getText() == null || password.getText().isBlank()) {
+            String pass = password.getText() == null ? "" : password.getText();
+            if (!editing && pass.isBlank()) {
                 event.consume();
                 Alerts.error(dialog.getDialogPane(), "Le mot de passe est obligatoire.");
                 return;
             }
-            if (!password.getText().equals(confirm.getText())) {
-                event.consume();
-                Alerts.error(dialog.getDialogPane(),
-                        "Les deux mots de passe ne correspondent pas.");
+            if (!pass.isEmpty()) {
+                if (pass.length() < 8) {
+                    event.consume();
+                    Alerts.error(dialog.getDialogPane(),
+                            "Le mot de passe doit contenir au moins 8 caractères.");
+                    return;
+                }
+                if (!editing && !pass.equals(confirm.getText())) {
+                    event.consume();
+                    Alerts.error(dialog.getDialogPane(),
+                            "Les deux mots de passe ne correspondent pas.");
+                }
             }
         });
 
@@ -628,7 +648,7 @@ public class AdminView extends BorderPane {
         name.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().name()));
         name.setPrefWidth(180);
 
-        TableColumn<TeacherAccount, String> username = new TableColumn<>("IDENTIFIANT");
+        TableColumn<TeacherAccount, String> username = new TableColumn<>("EMAIL");
         username.setCellValueFactory(data -> new ReadOnlyStringWrapper(data.getValue().username()));
         username.setPrefWidth(140);
 
@@ -683,7 +703,7 @@ public class AdminView extends BorderPane {
         teacherLanguageFilter.setPrefWidth(180);
         teacherLanguageFilter.getStyleClass().add("field");
 
-        TextField teacherSearch = Ui.searchField("Rechercher un nom ou un identifiant…", query -> filteredTeachers
+        TextField teacherSearch = Ui.searchField("Rechercher un nom ou une adresse email…", query -> filteredTeachers
                 .setPredicate(teacher -> matchesTeacherFilter(teacher, query, teacherLanguageFilter.getValue())));
         teacherLanguageFilter.valueProperty().addListener((observable, oldValue, newValue) -> filteredTeachers
                 .setPredicate(teacher -> matchesTeacherFilter(teacher, teacherSearch.getText(), newValue)));
@@ -731,12 +751,12 @@ public class AdminView extends BorderPane {
         name.getStyleClass().add("field");
 
         TextField username = new TextField(editing ? existing.username() : "");
-        username.setPromptText("Identifiant");
+        username.setPromptText("Adresse email");
         username.getStyleClass().add("field");
         username.setDisable(editing);
 
         PasswordField password = new PasswordField();
-        password.setPromptText("Mot de passe de connexion");
+        password.setPromptText("8 caractères minimum");
         password.getStyleClass().add("field");
 
         PasswordField confirm = new PasswordField();
@@ -757,7 +777,7 @@ public class AdminView extends BorderPane {
 
         VBox form = Ui.vbox(12,
                 Ui.formField("NOM COMPLET", name),
-                Ui.formField("IDENTIFIANT", username));
+                Ui.formField("EMAIL", username));
         if (!editing) {
             form.getChildren().addAll(
                     Ui.formField("MOT DE PASSE", password),
@@ -769,25 +789,40 @@ public class AdminView extends BorderPane {
         form.setPadding(new Insets(12, 4, 4, 4));
         form.setPrefWidth(440);
 
-        dialog.getDialogPane().setContent(form);
+        dialog.getDialogPane().setContent(Ui.dialogContent(form));
         ButtonType save = new ButtonType(editing ? "Enregistrer" : "Créer",
                 ButtonBar.ButtonData.OK_DONE);
         dialog.getDialogPane().getButtonTypes().addAll(save, ButtonType.CANCEL);
 
         Node saveButton = dialog.getDialogPane().lookupButton(save);
         saveButton.addEventFilter(ActionEvent.ACTION, event -> {
-            if (editing) {
-                return;
+            if (!editing) {
+                String email = username.getText() == null ? "" : username.getText().trim();
+                if (!AppState.isEmail(email)) {
+                    event.consume();
+                    Alerts.error(dialog.getDialogPane(),
+                            "Saisissez une adresse email valide.");
+                    return;
+                }
             }
-            if (password.getText() == null || password.getText().isBlank()) {
+            String pass = password.getText() == null ? "" : password.getText();
+            if (!editing && pass.isBlank()) {
                 event.consume();
                 Alerts.error(dialog.getDialogPane(), "Le mot de passe est obligatoire.");
                 return;
             }
-            if (!password.getText().equals(confirm.getText())) {
-                event.consume();
-                Alerts.error(dialog.getDialogPane(),
-                        "Les deux mots de passe ne correspondent pas.");
+            if (!pass.isEmpty()) {
+                if (pass.length() < 8) {
+                    event.consume();
+                    Alerts.error(dialog.getDialogPane(),
+                            "Le mot de passe doit contenir au moins 8 caractères.");
+                    return;
+                }
+                if (!editing && !pass.equals(confirm.getText())) {
+                    event.consume();
+                    Alerts.error(dialog.getDialogPane(),
+                            "Les deux mots de passe ne correspondent pas.");
+                }
             }
         });
 
@@ -908,9 +943,26 @@ public class AdminView extends BorderPane {
     private void styleDialog(Dialog<?> dialog) {
         if (getScene() != null) {
             dialog.getDialogPane().getStylesheets().addAll(getScene().getStylesheets());
-            dialog.initOwner(getScene().getWindow());
+            Window owner = getScene().getWindow();
+            if (owner != null) {
+                dialog.initOwner(owner);
+                dialog.setOnShown(event -> clampDialogToScreen(dialog, owner));
+            }
         }
+        dialog.setResizable(true);
         dialog.getDialogPane().getStyleClass().add("app-dialog");
+    }
+
+    /** Keeps a dialog fully inside the visible screen area. */
+    private static void clampDialogToScreen(Dialog<?> dialog, Window owner) {
+        List<Screen> screens = Screen.getScreensForRectangle(
+                owner.getX(), owner.getY(), owner.getWidth(), owner.getHeight());
+        Screen screen = screens.isEmpty() ? Screen.getPrimary() : screens.get(0);
+        Rectangle2D bounds = screen.getVisualBounds();
+        double maxWidth = Math.max(320, bounds.getWidth() - 48);
+        double maxHeight = Math.max(280, bounds.getHeight() - 48);
+        dialog.setWidth(Math.min(dialog.getWidth(), maxWidth));
+        dialog.setHeight(Math.min(dialog.getHeight(), maxHeight));
     }
 
     private void requestNavigate(String page) {

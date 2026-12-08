@@ -33,7 +33,9 @@ public final class TopBar extends HBox {
         super(12);
         getStyleClass().add("topbar");
         setAlignment(Pos.CENTER_LEFT);
-        setPadding(new Insets(8, 20, 2, 20));
+        // Left padding matches the page content (34px) so the logo lines up
+        // with the “Bonjour, …” heading underneath.
+        setPadding(new Insets(8, 20, 2, 34));
         setMinHeight(72);
 
         mark.getStyleClass().add("logo-mark");

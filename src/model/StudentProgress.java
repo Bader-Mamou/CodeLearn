@@ -1,5 +1,10 @@
 package model;
 
+import java.io.Serial;
+import java.io.Serializable;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -9,9 +14,13 @@ import java.util.Set;
 
 /**
  * Mutable learning state of one student: completed courses and exercises,
- * per-level best test scores and the recent activity feed.
+ * per-level best test scores, the recent activity feed, real active days for
+ * the streak and the questions scheduled for spaced review.
  */
-public final class StudentProgress {
+public final class StudentProgress implements Serializable {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     /** Minimum score required to pass a level test. */
     public static final int PASS_THRESHOLD = 60;
@@ -22,12 +31,26 @@ public final class StudentProgress {
     /** Time a lost heart needs to come back. */
     public static final long HEART_REFILL_MS = 8L * 60 * 60 * 1000;
 
+    /** Delay before a missed question comes back in the review queue. */
+    public static final long REVIEW_DELAY_MS = 24L * 60 * 60 * 1000;
+
+    private final String owner;
     private final Set<String> completedCourses = new LinkedHashSet<>();
     private final Set<String> completedExercises = new LinkedHashSet<>();
+    private final Set<String> activeDays = new LinkedHashSet<>();
     private final Map<Integer, Integer> bestTestScores = new LinkedHashMap<>();
     private final List<ActivityInfo> activities = new ArrayList<>();
+    private final List<ReviewEntry> reviews = new ArrayList<>();
     private int hearts = MAX_HEARTS;
     private long lastHeartLossAt = 0L;
+
+    public StudentProgress() {
+        this(null);
+    }
+
+    public StudentProgress(String owner) {
+        this.owner = owner;
+    }
 
     public Set<String> completedCourses() {
         return completedCourses;
@@ -35,6 +58,11 @@ public final class StudentProgress {
 
     public Set<String> completedExercises() {
         return completedExercises;
+    }
+
+    /** Days (ISO date) on which the student completed at least one activity. */
+    public Set<String> activeDays() {
+        return activeDays;
     }
 
     /** Best score achieved on each level test (missing levels map to {@code null}). */
@@ -55,6 +83,10 @@ public final class StudentProgress {
 
     public List<ActivityInfo> activities() {
         return activities;
+    }
+
+    public List<ReviewEntry> reviews() {
+        return reviews;
     }
 
     /** Hearts still available: lost hearts come back after {@link #HEART_REFILL_MS}. */
@@ -94,6 +126,7 @@ public final class StudentProgress {
         int current = hearts(maxHearts, refillMs);
         hearts = Math.max(0, current - 1);
         lastHeartLossAt = System.currentTimeMillis();
+        persist();
         return hearts(maxHearts, refillMs);
     }
 
@@ -118,6 +151,7 @@ public final class StudentProgress {
         boolean added = completedCourses.add(key);
         if (added) {
             addActivity(activity);
+            persist();
         }
         return added;
     }
@@ -126,6 +160,7 @@ public final class StudentProgress {
         boolean added = completedExercises.add(key);
         if (added) {
             addActivity(activity);
+            persist();
         }
         return added;
     }
@@ -133,6 +168,7 @@ public final class StudentProgress {
     public void addTestScore(int level, int score, ActivityInfo activity) {
         bestTestScores.merge(level, score, Math::max);
         addActivity(activity);
+        persist();
     }
 
     public int bestLevelScore(int level) {
@@ -156,7 +192,81 @@ public final class StudentProgress {
         while (activities.size() > 8) {
             activities.remove(activities.size() - 1);
         }
+        long timestamp = activity.createdAt() > 0L
+                ? activity.createdAt() : System.currentTimeMillis();
+        activeDays.add(LocalDate.ofInstant(Instant.ofEpochMilli(timestamp),
+                ZoneId.systemDefault()).toString());
     }
+
+    /** Adds an activity and immediately persists it (used by reviews). */
+    public void logActivity(ActivityInfo activity) {
+        addActivity(activity);
+        persist();
+    }
+
+    /* ---------------------------------------------------------- reviews */
+
+    /** Adds or refreshes a missed question in the spaced-review queue. */
+    public void scheduleReview(ReviewEntry entry) {
+        if (entry == null) {
+            return;
+        }
+        for (int i = 0; i < reviews.size(); i++) {
+            if (reviews.get(i).key().equals(entry.key())) {
+                reviews.set(i, entry);
+                persist();
+                return;
+            }
+        }
+        reviews.add(entry);
+        persist();
+    }
+
+    /** Due reviews for the current teacher/track, oldest first. */
+    public List<ReviewEntry> dueReviews(String teacher, String track, long now) {
+        return reviews.stream()
+                .filter(entry -> entry != null && entry.due(now))
+                .filter(entry -> teacher == null || teacher.equalsIgnoreCase(entry.teacher()))
+                .filter(entry -> track == null || track.equalsIgnoreCase(entry.track()))
+                .sorted((a, b) -> Long.compare(a.dueAt(), b.dueAt()))
+                .toList();
+    }
+
+    /** Number of reviews due now for the current teacher/track. */
+    public int dueReviewCount(String teacher, String track, long now) {
+        return dueReviews(teacher, track, now).size();
+    }
+
+    /** A correct review removes the question; a mistake reschedules it tomorrow. */
+    public void recordReviewAnswer(ReviewEntry entry, boolean correct) {
+        if (entry == null) {
+            return;
+        }
+        if (correct) {
+            reviews.removeIf(item -> item.key().equals(entry.key()));
+        } else {
+            for (int i = 0; i < reviews.size(); i++) {
+                if (reviews.get(i).key().equals(entry.key())) {
+                    reviews.set(i, reviews.get(i).withDueAt(
+                            System.currentTimeMillis() + REVIEW_DELAY_MS));
+                    break;
+                }
+            }
+        }
+        persist();
+    }
+
+    /** Removes a review once the same question is answered correctly in a test. */
+    public void resolveReview(String key) {
+        if (key == null) {
+            return;
+        }
+        if (reviews.removeIf(item -> item.key().equals(key))) {
+            persist();
+        }
+    }
+
+    /* --------------------------------------------------------- summary */
 
     public int averageScore() {
         if (bestTestScores.isEmpty()) {
@@ -196,5 +306,9 @@ public final class StudentProgress {
             return minutes + "min";
         }
         return (minutes / 60) + "h " + (minutes % 60) + "min";
+    }
+
+    private void persist() {
+        ProgressStore.save(owner, this);
     }
 }

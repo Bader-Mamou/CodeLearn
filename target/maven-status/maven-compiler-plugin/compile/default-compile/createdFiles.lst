@@ -21,8 +21,11 @@ model\StatInfo.class
 view\LoginView.class
 model\UserInfo.class
 model\Subscription.class
+model\ReviewEntry.class
+model\NextStep.class
 model\RoleInfo.class
 model\LoginModel.class
+model\ProgressStore.class
 model\LanguageInfo.class
 model\StudentProgress.class
 model\AppState.class
@@ -35,6 +38,8 @@ view\SignUpView$Listener.class
 model\UserAccount.class
 model\AdminSummary.class
 model\SystemStatus.class
+model\SectionStore.class
+model\DraftStore.class
 view\AdminView$Listener.class
 controller\ApplicationController$1.class
 view\StudentView$1.class

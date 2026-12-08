@@ -1,8 +1,17 @@
 package model;
 
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Learning data for the student workspace, backed by {@link AppState}. */
 public final class StudentModel {
@@ -155,7 +164,9 @@ public final class StudentModel {
                         new StatInfo(t.get("stat.tests"),
                                 progress.passedTests() + " / " + progress.testScores().size(), Tone.GREEN),
                         new StatInfo(t.get("stat.time"), progress.totalTime(), Tone.PURPLE)),
-                activities(t));
+                activities(t),
+                nextStep(),
+                dueReviewCount());
     }
 
     private String levelName(Map<String, String> t) {
@@ -239,31 +250,118 @@ public final class StudentModel {
 
     private StreakInfo streak() {
         Map<String, String> t = texts(session.language());
-        return new StreakInfo(t.get("streak.title"), 12, 21,
-                t.get("streak.subtitle"), t.get("streak.week"),
-                List.of(
-                        new StreakDay("L", true, false),
-                        new StreakDay("M", true, false),
-                        new StreakDay("M", true, false),
-                        new StreakDay("J", true, false),
-                        new StreakDay("V", true, true),
-                        new StreakDay("S", false, false),
-                        new StreakDay("D", false, false)));
+        Set<LocalDate> active = new HashSet<>();
+        for (String day : progress().activeDays()) {
+            try {
+                active.add(LocalDate.parse(day));
+            } catch (RuntimeException ignored) {
+                // Ignore malformed dates instead of breaking the dashboard.
+            }
+        }
+
+        LocalDate today = LocalDate.now();
+        int currentDays = 0;
+        LocalDate cursor = active.contains(today) ? today : today.minusDays(1);
+        while (active.contains(cursor)) {
+            currentDays++;
+            cursor = cursor.minusDays(1);
+        }
+
+        int bestDays = 0;
+        int run = 0;
+        LocalDate previous = null;
+        for (LocalDate day : active.stream().sorted().toList()) {
+            run = previous != null && day.equals(previous.plusDays(1)) ? run + 1 : 1;
+            bestDays = Math.max(bestDays, run);
+            previous = day;
+        }
+
+        LocalDate monday = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        String[] frenchLabels = {"L", "M", "M", "J", "V", "S", "D"};
+        String[] englishLabels = {"M", "T", "W", "T", "F", "S", "S"};
+        String[] labels = english() ? englishLabels : frenchLabels;
+        List<StreakDay> week = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            LocalDate day = monday.plusDays(i);
+            week.add(new StreakDay(labels[i], active.contains(day), day.equals(today)));
+        }
+
+        String message = currentDays > 0
+                ? (english() ? "Keep up the momentum!" : "Continuez sur votre lanc\u00e9e !")
+                : (english() ? "Complete one activity today to start your streak."
+                        : "Terminez une activit\u00e9 aujourd'hui pour d\u00e9marrer votre s\u00e9rie.");
+        return new StreakInfo(t.get("streak.title"), currentDays, bestDays,
+                message, t.get("streak.week"), week);
     }
 
     private List<ActivityInfo> activities(Map<String, String> t) {
-        List<ActivityInfo> recorded = progress().activities();
-        if (!recorded.isEmpty()) {
-            return recorded;
+        return progress().activities().stream()
+                .map(activity -> new ActivityInfo(activity.title(),
+                        formatActivityDate(activity.createdAt()), activity.badge(),
+                        activity.tone(), activity.createdAt()))
+                .toList();
+    }
+
+    private String formatActivityDate(long timestamp) {
+        if (timestamp <= 0L) {
+            return "";
         }
-        String track = trackLabel();
-        return List.of(
-                new ActivityInfo(t.get("activity.test"),
-                        t.get("time.yesterday") + ", 14:30", "", Tone.GREEN),
-                new ActivityInfo(fill(t.get("activity.exercise"), track),
-                        t.get("time.yesterday") + ", 13:15", "", Tone.GREEN),
-                new ActivityInfo(t.get("activity.course"),
-                        t.get("time.dayBefore"), "", Tone.GREEN));
+        LocalDateTime moment = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestamp),
+                ZoneId.systemDefault());
+        LocalDate date = moment.toLocalDate();
+        LocalDate today = LocalDate.now();
+        String time = moment.format(DateTimeFormatter.ofPattern("HH:mm"));
+        if (date.equals(today)) {
+            return (english() ? "Today, " : "Aujourd'hui, ") + time;
+        }
+        if (date.equals(today.minusDays(1))) {
+            return (english() ? "Yesterday, " : "Hier, ") + time;
+        }
+        return moment.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+    }
+
+    /** The next course, exercise, test or review the student should work on. */
+    public NextStep nextStep() {
+        if (!hasSubscription()) {
+            return null;
+        }
+        int due = dueReviewCount();
+        if (due > 0) {
+            return new NextStep(NextStep.REVIEW,
+                    english() ? "Today's reviews" : "R\u00e9visions du jour",
+                    due + (english() ? " question(s) to revise before moving on."
+                            : " question(s) \u00e0 revoir avant de continuer."),
+                    english() ? "Review" : "R\u00e9viser", null, 0);
+        }
+        String teacher = subscribedTeacher();
+        int level = currentLevel();
+        for (CourseItem item : state.coursesFor(teacher)) {
+            if (item.track().equals(trackCode()) && item.level() == level
+                    && !courseCompleted(item)) {
+                return new NextStep(NextStep.COURSE,
+                        english() ? "Continue with a course" : "Continuer un cours",
+                        item.title(), english() ? "Open course" : "Ouvrir le cours",
+                        item.id(), level);
+            }
+        }
+        for (ExerciseInfo exercise : exercises()) {
+            if (exercise.level() == level && !exercise.completed()) {
+                return new NextStep(NextStep.EXERCISE,
+                        english() ? "Practise what you just learned" : "Passez \u00e0 la pratique",
+                        exercise.title(), english() ? "Open exercise" : "Ouvrir l'exercice",
+                        exercise.id(), level);
+            }
+        }
+        TestConfig cfg = testConfig(level);
+        if (!testQuestions(level).isEmpty()
+                && !progress().levelTestPassed(level, cfg.passThreshold())) {
+            return new NextStep(NextStep.TEST,
+                    english() ? "Validate this level" : "Validez ce niveau",
+                    english() ? "Take the level test to unlock the next level."
+                            : "Passez le test du niveau pour d\u00e9bloquer la suite.",
+                    english() ? "Take the test" : "Passer le test", null, level);
+        }
+        return null;
     }
 
     /* ============================================================ LEVELS */
@@ -463,7 +561,7 @@ public final class StudentModel {
             result.add(new ExerciseInfo(item.id(), item.level(), item.title(), item.description(),
                     item.difficulty(), toneForLevel(item.difficulty()),
                     progress.completedExercises().contains(exerciseKey(item.id())),
-                    item.expectedKeyword(), item.courseId()));
+                    item.expectedKeyword(), item.expectedOutput(), item.hints(), item.courseId()));
         }
         return result;
     }
@@ -516,17 +614,112 @@ public final class StudentModel {
                 default -> "System.out.println";
             };
         }
-        boolean correct = code.toLowerCase().contains(expected.toLowerCase());
-        if (correct) {
-            String title = english() ? "Exercise completed: " + exercise.title()
-                    : "Exercice r\u00e9ussi : " + exercise.title();
-            progress().completeExercise(exerciseKey(exercise.id()),
-                    new ActivityInfo(title, now(), "", Tone.GREEN));
-            return new TestResult(true, 100,
-                    "Bravo ! Votre solution contient l'instruction attendue (" + expected + ").");
+
+        // Ignore les commentaires et les chaînes : un mot-clé présent seulement
+        // dans un commentaire ne doit pas valider l'exercice.
+        String instructions = stripCode(code, true);
+        if (instructions.isBlank()) {
+            return new TestResult(false, 0,
+                    "\u00c9crivez une vraie instruction : un commentaire seul ne suffit pas.");
         }
-        return new TestResult(false, 0,
-                "Votre solution doit contenir : " + expected + ".");
+        boolean keywordFound = instructions.toLowerCase().contains(expected.toLowerCase());
+        if (!keywordFound) {
+            return new TestResult(false, 0,
+                    "Votre solution doit contenir l'instruction : " + expected + "."
+                            + firstHintSuffix(exercise));
+        }
+
+        String output = exercise.expectedOutput();
+        if (output != null && !output.isBlank()) {
+            String codeWithoutComments = normalize(stripCode(code, false));
+            if (!codeWithoutComments.contains(normalize(output))) {
+                return new TestResult(false, 0,
+                        "L'instruction attendue est présente, mais la sortie ne correspond pas à : "
+                                + output + "." + firstHintSuffix(exercise));
+            }
+        }
+
+        String title = english() ? "Exercise completed: " + exercise.title()
+                : "Exercice r\u00e9ussi : " + exercise.title();
+        progress().completeExercise(exerciseKey(exercise.id()),
+                new ActivityInfo(title, now(), "", Tone.GREEN));
+        String success = "Bravo ! Votre solution contient l'instruction attendue (" + expected + ").";
+        if (output != null && !output.isBlank()) {
+            success += " Sortie attendue : " + output + ".";
+        }
+        return new TestResult(true, 100, success);
+    }
+
+    /** Removes comments, and optionally string literals, from a code sample. */
+    private static String stripCode(String code, boolean removeStrings) {
+        StringBuilder result = new StringBuilder();
+        boolean lineComment = false;
+        boolean blockComment = false;
+        char stringQuote = 0;
+        boolean escaped = false;
+        for (int i = 0; i < code.length(); i++) {
+            char c = code.charAt(i);
+            char next = i + 1 < code.length() ? code.charAt(i + 1) : 0;
+            if (lineComment) {
+                if (c == '\n') {
+                    lineComment = false;
+                    result.append(c);
+                }
+                continue;
+            }
+            if (blockComment) {
+                if (c == '*' && next == '/') {
+                    blockComment = false;
+                    i++;
+                }
+                continue;
+            }
+            if (stringQuote != 0) {
+                if (escaped) {
+                    escaped = false;
+                } else if (c == '\\') {
+                    escaped = true;
+                } else if (c == stringQuote) {
+                    stringQuote = 0;
+                }
+                if (!removeStrings) {
+                    result.append(c);
+                }
+                continue;
+            }
+            if ((c == '/' && next == '/') || c == '#') {
+                lineComment = true;
+                if (c == '/') {
+                    i++;
+                }
+                continue;
+            }
+            if (c == '/' && next == '*') {
+                blockComment = true;
+                i++;
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                stringQuote = c;
+                if (!removeStrings) {
+                    result.append(c);
+                }
+                continue;
+            }
+            result.append(c);
+        }
+        return result.toString();
+    }
+
+    private static String normalize(String value) {
+        return value == null ? "" : value.toLowerCase().replaceAll("\\s+", " ").trim();
+    }
+
+    private static String firstHintSuffix(ExerciseInfo exercise) {
+        if (exercise == null || exercise.hints().isEmpty()) {
+            return "";
+        }
+        return " Indice : " + exercise.hints().get(0);
     }
 
     /* ============================================================== TESTS */
@@ -593,6 +786,18 @@ public final class StudentModel {
         TestConfig cfg = testConfig(level);
         int score = (int) Math.round(100.0 * correctCount / questions.size());
         boolean passed = score >= cfg.passThreshold();
+        long reviewDue = System.currentTimeMillis();
+        for (TestAnswer answer : answers) {
+            String key = level + "|" + answer.index() + "|" + Integer.toHexString(
+                    answer.prompt() == null ? 0 : answer.prompt().hashCode());
+            if (answer.correct()) {
+                progress().resolveReview(key);
+                continue;
+            }
+            progress().scheduleReview(new ReviewEntry(key, subscribedTeacher(), trackCode(),
+                    level, answer.index(), answer.prompt(), answer.options(),
+                    answer.correctIndex(), reviewDue, 0));
+        }
         if (!passed) {
             progress().loseHeart(cfg.maxHearts(), cfg.heartRefillMs());
         }
@@ -617,6 +822,32 @@ public final class StudentModel {
         return new TestResult(passed, score, message, answers);
     }
 
+    /* ============================================================= REVIEWS */
+
+    /** Questions missed in previous tests and due for revision now. */
+    public List<ReviewEntry> dueReviews() {
+        return progress().dueReviews(subscribedTeacher(), trackCode(), System.currentTimeMillis());
+    }
+
+    /** Number of reviews due now. */
+    public int dueReviewCount() {
+        return dueReviews().size();
+    }
+
+    /** Records the answer to a review card; returns true when it was correct. */
+    public boolean answerReview(ReviewEntry entry, int selectedIndex) {
+        boolean correct = entry != null && selectedIndex == entry.correctIndex();
+        if (entry != null) {
+            progress().recordReviewAnswer(entry, correct);
+            if (correct) {
+                String title = english() ? "Review passed: " + entry.prompt()
+                        : "R\u00e9vision r\u00e9ussie : " + entry.prompt();
+                progress().logActivity(new ActivityInfo(title, now(), "", Tone.GREEN));
+            }
+        }
+        return correct;
+    }
+
     /* ============================================================= PROGRESS */
 
     public ProgressInfo progressInfo() {
@@ -634,7 +865,30 @@ public final class StudentModel {
         }
         String note = "Niveau " + currentLevel() + " sur " + LEVEL_COUNT + " \u00b7 "
                 + done + " cours termin\u00e9" + (done > 1 ? "s" : "") + " sur " + total;
-        return new ProgressInfo(percent, percent + "%", note);
+
+        List<String> tips = new ArrayList<>();
+        int due = dueReviewCount();
+        if (due > 0) {
+            tips.add(due + " question(s) \u00e0 revoir : lancez les r\u00e9visions du jour.");
+        }
+        if (done == 0) {
+            tips.add("Commencez par terminer un cours pour d\u00e9bloquer la pratique.");
+        }
+        int exercisesDone = (int) exercises().stream().filter(ExerciseInfo::completed).count();
+        int exercisesTotal = exercises().size();
+        if (exercisesTotal > 0 && exercisesDone < exercisesTotal) {
+            tips.add("Il vous reste " + (exercisesTotal - exercisesDone)
+                    + " exercice(s) \u00e0 r\u00e9ussir dans ce parcours.");
+        } else if (exercisesTotal > 0) {
+            tips.add("Tous les exercices sont termin\u00e9s : visez maintenant le test du niveau.");
+        }
+        if (progress.passedTests() == 0) {
+            tips.add("Passez un test de niveau : la correction d\u00e9taill\u00e9e vous montre quoi revoir.");
+        }
+        if (tips.isEmpty()) {
+            tips.add("Continuez au rythme actuel : r\u00e9gularit\u00e9 et pratique font la diff\u00e9rence.");
+        }
+        return new ProgressInfo(percent, percent + "%", note, tips);
     }
 
     public ProfileInfo profile() {

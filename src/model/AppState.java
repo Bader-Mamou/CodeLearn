@@ -102,6 +102,11 @@ public final class AppState {
         return null;
     }
 
+    /** Basic email shape check used for every account created in the app. */
+    public static boolean isEmail(String value) {
+        return value != null && value.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    }
+
     /** Adds an account, returning an error message or {@code null} on success. */
     public String addUser(String name, String username, String password, Role role,
                           String track, List<String> languages) {
@@ -111,13 +116,19 @@ public final class AppState {
             return "Le nom est obligatoire.";
         }
         if (trimmedUsername.isEmpty()) {
-            return "L'identifiant est obligatoire.";
+            return "L'email est obligatoire.";
+        }
+        if (!isEmail(trimmedUsername)) {
+            return "Saisissez une adresse email valide.";
         }
         if (user(trimmedUsername) != null) {
-            return "L'identifiant \u00ab " + trimmedUsername + " \u00bb est d\u00e9j\u00e0 utilis\u00e9.";
+            return "L'email \u00ab " + trimmedUsername + " \u00bb est d\u00e9j\u00e0 utilis\u00e9.";
         }
         if (password == null || password.isBlank()) {
             return "Le mot de passe est obligatoire.";
+        }
+        if (password.length() < 8) {
+            return "Le mot de passe doit contenir au moins 8 caract\u00e8res.";
         }
         if (role == null) {
             return "Le r\u00f4le est obligatoire.";
@@ -147,8 +158,12 @@ public final class AppState {
         if (user.role() == Role.TEACHER && (languages == null || languages.isEmpty())) {
             return "S\u00e9lectionnez au moins un langage enseign\u00e9.";
         }
+        boolean changesPassword = password != null && !password.isBlank();
+        if (changesPassword && password.length() < 8) {
+            return "Le mot de passe doit contenir au moins 8 caract\u00e8res.";
+        }
         user.setName(trimmedName);
-        if (password != null && !password.isBlank()) {
+        if (changesPassword) {
             user.setPassword(password);
         }
         user.setStatus(status == null || status.isBlank() ? "Actif" : status);
@@ -171,6 +186,8 @@ public final class AppState {
         }
         users.remove(user);
         progress.remove(user.username());
+        ProgressStore.delete(user.username());
+        SectionStore.delete(user.username());
         if (user.role() == Role.TEACHER) {
             courses.removeIf(course -> sameUsername(course.ownerUsername(), user.username()));
             exercises.removeIf(exercise -> sameUsername(exercise.ownerUsername(), user.username()));
@@ -374,7 +391,8 @@ public final class AppState {
             if (id.equals(exercise.courseId())) {
                 exercises.set(i, new ExerciseItem(exercise.id(), track, level, exercise.title(),
                         exercise.description(), exercise.difficulty(),
-                        exercise.expectedKeyword(), exercise.ownerUsername(), exercise.courseId()));
+                        exercise.expectedKeyword(), exercise.expectedOutput(), exercise.hints(),
+                        exercise.ownerUsername(), exercise.courseId()));
             }
         }
         return null;
@@ -439,6 +457,13 @@ public final class AppState {
     public String addExercise(String ownerUsername, String track, int level, String title,
                               String description, String difficulty, String expectedKeyword,
                               String courseId) {
+        return addExercise(ownerUsername, track, level, title, description, difficulty,
+                expectedKeyword, "", List.of(), courseId);
+    }
+
+    public String addExercise(String ownerUsername, String track, int level, String title,
+                              String description, String difficulty, String expectedKeyword,
+                              String expectedOutput, List<String> hints, String courseId) {
         String linkedCourse = normalizeCourseId(courseId);
         if (linkedCourse != null) {
             CourseItem course = course(linkedCourse);
@@ -457,8 +482,9 @@ public final class AppState {
             return error;
         }
         exercises.add(new ExerciseItem(UUID.randomUUID().toString(), track, level, title.trim(),
-                description.trim(), difficulty.trim(), expectedKeyword.trim(), ownerUsername,
-                linkedCourse));
+                description.trim(), difficulty.trim(), expectedKeyword.trim(),
+                expectedOutput == null ? "" : expectedOutput.trim(), normalizeHints(hints),
+                ownerUsername, linkedCourse));
         return null;
     }
 
@@ -472,6 +498,14 @@ public final class AppState {
     public String updateExercise(String ownerUsername, String id, String track, int level,
                                  String title, String description, String difficulty,
                                  String expectedKeyword, String courseId) {
+        return updateExercise(ownerUsername, id, track, level, title, description, difficulty,
+                expectedKeyword, "", List.of(), courseId);
+    }
+
+    public String updateExercise(String ownerUsername, String id, String track, int level,
+                                 String title, String description, String difficulty,
+                                 String expectedKeyword, String expectedOutput,
+                                 List<String> hints, String courseId) {
         ExerciseItem existing = exercise(id);
         if (existing == null) {
             return "Exercice introuvable.";
@@ -498,8 +532,20 @@ public final class AppState {
         }
         int index = exercises.indexOf(existing);
         exercises.set(index, new ExerciseItem(id, track, level, title.trim(), description.trim(),
-                difficulty.trim(), expectedKeyword.trim(), ownerUsername, linkedCourse));
+                difficulty.trim(), expectedKeyword.trim(),
+                expectedOutput == null ? "" : expectedOutput.trim(), normalizeHints(hints),
+                ownerUsername, linkedCourse));
         return null;
+    }
+
+    private static List<String> normalizeHints(List<String> hints) {
+        if (hints == null) {
+            return List.of();
+        }
+        return hints.stream()
+                .filter(hint -> hint != null && !hint.isBlank())
+                .map(String::trim)
+                .toList();
     }
 
     /** Exercises attached to one course, in catalogue order. */
@@ -689,7 +735,10 @@ public final class AppState {
     /* -------------------------------------------------------------- progress */
 
     public StudentProgress progress(String username) {
-        return progress.computeIfAbsent(username, key -> new StudentProgress());
+        return progress.computeIfAbsent(username, key -> {
+            StudentProgress stored = ProgressStore.load(key);
+            return stored == null ? new StudentProgress(key) : stored;
+        });
     }
 
     /* -------------------------------------------------------- level settings */
@@ -1319,7 +1368,10 @@ public final class AppState {
             };
             exercises.add(new ExerciseItem(code + "-ex-1", code, 1, "Afficher Bonjour",
                     "Écrire un programme qui affiche « Bonjour » dans la console.",
-                    "Facile", level1Keyword, owner));
+                    "Facile", level1Keyword, "Bonjour",
+                    List.of("Utilisez la commande d'affichage de votre langage.",
+                            "Le texte doit apparaître dans la console, pas seulement dans un commentaire."),
+                    owner, code + "-1"));
             exercises.add(new ExerciseItem(code + "-ex-2", code, 2, "Somme de deux nombres",
                     "Lire deux entiers saisis par l'utilisateur et afficher leur somme.",
                     "Moyen", switch (code) {
@@ -1327,26 +1379,32 @@ public final class AppState {
                         case "javascript" -> "prompt";
                         case "cpp" -> "cin";
                         default -> "Scanner";
-                    }, owner));
-            String level3Keyword = switch (code) {
-                case "python" -> "for";
-                case "javascript" -> "for";
-                case "cpp" -> "for";
-                default -> "for";
-            };
-            exercises.add(new ExerciseItem(code + "-ex-3", code, 3, "Boucle de raffinage",
-                    "Afficher les nombres de 1 à 10 avec une boucle.", "Difficile", level3Keyword, owner));
-            exercises.add(new ExerciseItem(code + "-ex-1b", code, 1, "Exercice supplémentaire (niv. 1)",
-                    "Afficher un message personnalisé.", "Facile", level1Keyword, owner));
-            exercises.add(new ExerciseItem(code + "-ex-2b", code, 2, "Exercice supplémentaire (niv. 2)",
+                    }, "", List.of("Lisez d'abord les deux valeurs.",
+                            "Additionnez-les avant de les afficher."), owner, code + "-2"));
+            exercises.add(new ExerciseItem(code + "-ex-3", code, 3, "Créer une classe",
+                    "Créer une classe simple avec un attribut et une méthode, puis instancier un objet.",
+                    "Difficile", "class", "",
+                    List.of("Déclarez la classe avec le mot-clé class.",
+                            "Ajoutez au moins un attribut et une méthode.",
+                            "Créez un objet à partir de la classe pour la tester."),
+                    owner, code + "-3"));
+            exercises.add(new ExerciseItem(code + "-ex-1b", code, 1, "Afficher un message personnalisé",
+                    "Afficher un message personnalisé dans la console.", "Facile", level1Keyword, "",
+                    List.of("Choisissez un message clair et affichez-le."), owner, code + "-1b"));
+            exercises.add(new ExerciseItem(code + "-ex-2b", code, 2, "Calculer une moyenne",
                     "Calculer la moyenne de plusieurs nombres.", "Moyen", switch (code) {
                         case "python" -> "input";
                         case "javascript" -> "prompt";
                         case "cpp" -> "cin";
                         default -> "Scanner";
-                    }, owner));
-            exercises.add(new ExerciseItem(code + "-ex-3b", code, 3, "Exercice supplémentaire (niv. 3)",
-                    "Manipuler une liste d'objets.", "Difficile", level3Keyword, owner));
+                    }, "", List.of("Additionnez les valeurs puis divisez par leur nombre."),
+                    owner, code + "-2b"));
+            exercises.add(new ExerciseItem(code + "-ex-3b", code, 3, "Manipuler des objets",
+                    "Créer plusieurs objets puis parcourir une liste pour les afficher.",
+                    "Difficile", "class", "",
+                    List.of("Parcourez la liste avec une boucle.",
+                            "Affichez chaque élément ou une propriété de chaque objet."),
+                    owner, code + "-3b"));
         }
     }
 

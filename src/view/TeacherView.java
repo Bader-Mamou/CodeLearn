@@ -89,7 +89,7 @@ public class TeacherView extends BorderPane {
 
         void onSaveExercise(String id, String track, int level, String title,
                              String description, String difficulty, String expectedKeyword,
-                             String courseId);
+                             String expectedOutput, List<String> hints, String courseId);
 
         void onDeleteExercise(String id);
 
@@ -1269,7 +1269,8 @@ public class TeacherView extends BorderPane {
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase();
         if (!normalizedQuery.isEmpty()) {
             String haystack = (exercise.title() + " " + exercise.description() + " "
-                    + exercise.expectedKeyword()).toLowerCase();
+                    + exercise.expectedKeyword() + " " + exercise.expectedOutput() + " "
+                    + String.join(" ", exercise.hints())).toLowerCase();
             if (!haystack.contains(normalizedQuery)) {
                 return false;
             }
@@ -1325,9 +1326,12 @@ public class TeacherView extends BorderPane {
         difficulty.setPrefWidth(110);
         difficulty.setMinWidth(90);
 
-        TableColumn<ExerciseItem, String> expected = new TableColumn<>("MOT-CLÉ ATTENDU");
+        TableColumn<ExerciseItem, String> expected = new TableColumn<>("MOT-CLÉ / SORTIE");
         expected.setCellValueFactory(data -> new ReadOnlyStringWrapper(
-                data.getValue().expectedKeyword()));
+                data.getValue().expectedKeyword()
+                        + (data.getValue().expectedOutput() == null
+                        || data.getValue().expectedOutput().isBlank() ? ""
+                        : " → " + data.getValue().expectedOutput())));
         expected.setPrefWidth(200);
 
         TableColumn<ExerciseItem, Void> actions = new TableColumn<>("ACTIONS");
@@ -1422,6 +1426,15 @@ public class TeacherView extends BorderPane {
         expected.setPromptText("Ex. System.out.println, print, console.log…");
         expected.getStyleClass().add("field");
 
+        TextField expectedOutput = new TextField(existing == null ? "" : existing.expectedOutput());
+        expectedOutput.setPromptText("Ex. Bonjour (facultatif mais recommandé)");
+        expectedOutput.getStyleClass().add("field");
+
+        TextArea hints = new TextArea(existing == null ? "" : String.join("\n", existing.hints()));
+        hints.setPromptText("Un indice par ligne (facultatif)");
+        hints.setPrefRowCount(3);
+        hints.setWrapText(true);
+
         VBox form = Ui.vbox(12,
                 Ui.formField("LANGAGE", track),
                 Ui.formField("TITRE", title),
@@ -1429,8 +1442,11 @@ public class TeacherView extends BorderPane {
                 Ui.formField("NIVEAU", level),
                 Ui.formField("DIFFICULTÉ", difficulty),
                 Ui.formField("MOT-CLÉ ATTENDU DANS LE CODE", expected),
+                Ui.formField("SORTIE ATTENDUE (OPTIONNEL)", expectedOutput),
+                Ui.formField("INDICES (OPTIONNEL)", hints),
                 Ui.banner("L'étudiant réussit si son code contient ce mot-clé "
-                        + "(insensible à la casse).", true));
+                        + "hors commentaires. La sortie attendue et les indices l'aident "
+                        + "à corriger sa solution.", true));
         if (courseExercise) {
             form.getChildren().add(0, Ui.banner(
                     "Cet exercice sera ajouté au cours sélectionné.", true));
@@ -1471,7 +1487,10 @@ public class TeacherView extends BorderPane {
                     linkedCourse != null ? "COURS" : "EXERCICES");
             listener.onSaveExercise(existing == null ? null : existing.id(),
                     trackCode, level.getValue(), title.getText(), description.getText(),
-                    difficulty.getValue(), expected.getText(), linkedCourse);
+                    difficulty.getValue(), expected.getText(), expectedOutput.getText(),
+                    hints.getText() == null ? List.of() : hints.getText().lines()
+                            .filter(line -> !line.isBlank()).toList(),
+                    linkedCourse);
         });
     }
 
@@ -1719,20 +1738,34 @@ public class TeacherView extends BorderPane {
             Window owner = getScene().getWindow();
             if (owner != null) {
                 dialog.initOwner(owner);
-                dialog.setOnShown(event -> centerDialog(dialog, owner));
+                dialog.setOnShown(event -> {
+                    clampDialogToScreen(dialog, owner);
+                    centerDialog(dialog, owner);
+                });
             }
         }
+        dialog.setResizable(true);
         dialog.getDialogPane().getStyleClass().add("app-dialog");
     }
 
-    /** Keeps a dialog form centered when the dialog pane is wider than the form. */
-    private static StackPane centeredContent(Node content) {
-        if (content instanceof Region region) {
-            region.setMaxWidth(Region.USE_PREF_SIZE);
-        }
-        StackPane wrapper = new StackPane(content);
-        wrapper.setAlignment(Pos.TOP_CENTER);
-        return wrapper;
+    /**
+     * Wraps a dialog form in a scroll pane capped to the screen height so the
+     * action buttons always stay visible on smaller displays.
+     */
+    private StackPane centeredContent(Node content) {
+        return Ui.dialogContent(content);
+    }
+
+    /** Keeps a dialog fully inside the visible screen area. */
+    private static void clampDialogToScreen(Dialog<?> dialog, Window owner) {
+        List<Screen> screens = Screen.getScreensForRectangle(
+                owner.getX(), owner.getY(), owner.getWidth(), owner.getHeight());
+        Screen screen = screens.isEmpty() ? Screen.getPrimary() : screens.get(0);
+        Rectangle2D bounds = screen.getVisualBounds();
+        double maxWidth = Math.max(320, bounds.getWidth() - 48);
+        double maxHeight = Math.max(280, bounds.getHeight() - 48);
+        dialog.setWidth(Math.min(dialog.getWidth(), maxWidth));
+        dialog.setHeight(Math.min(dialog.getHeight(), maxHeight));
     }
 
     /** Centers a dialog on its owner window and keeps it inside the screen. */

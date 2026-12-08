@@ -6,6 +6,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
@@ -13,6 +14,7 @@ import javafx.scene.control.RadioButton;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyCode;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Pane;
@@ -29,13 +31,17 @@ import javafx.util.Duration;
 import javafx.util.StringConverter;
 import model.ActivityInfo;
 import model.CourseInfo;
+import model.DraftStore;
 import model.ExerciseInfo;
 import model.LanguageInfo;
 import model.LevelInfo;
 import model.LevelTestInfo;
+import model.NextStep;
 import model.ProfileInfo;
 import model.ProgrammingLanguages;
 import model.ProgressInfo;
+import model.ReviewEntry;
+import model.SectionStore;
 import model.Subscription;
 import model.TeacherAccount;
 import model.StreakDay;
@@ -79,6 +85,12 @@ public class StudentView extends BorderPane {
 
         void onSubmitExercise(ExerciseInfo exercise, String code);
 
+        void onOpenNextStep(NextStep step);
+
+        void onOpenReview();
+
+        void onReviewAnswer(ReviewEntry entry, int selectedIndex);
+
         void onOpenTest(int level);
 
         void onSubmitTest(int level, List<Integer> selectedOptions, boolean timedOut);
@@ -94,6 +106,7 @@ public class StudentView extends BorderPane {
     private final StudentTexts texts;
     private final boolean english;
     private final String trackLabel;
+    private final String username;
     private Listener listener;
     private int hearts = StudentProgress.MAX_HEARTS;
     private int maxHearts = StudentProgress.MAX_HEARTS;
@@ -133,6 +146,11 @@ public class StudentView extends BorderPane {
     }
 
     public StudentView(String language, String trackLabel) {
+        this(null, language, trackLabel);
+    }
+
+    public StudentView(String username, String language, String trackLabel) {
+        this.username = username;
         this.texts = StudentTexts.forLanguage(language);
         this.english = "en".equals(language);
         this.trackLabel = trackLabel == null || trackLabel.isBlank() ? "Java" : trackLabel;
@@ -200,8 +218,11 @@ public class StudentView extends BorderPane {
         streak.setMinWidth(300);
         streak.setPrefWidth(320);
 
-        VBox page = Ui.page(null, null, null,
-                header, hero, bottom);
+        VBox page = Ui.page(null, null, null, header, hero);
+        if (summary.nextStep() != null) {
+            page.getChildren().add(nextStepCard(summary.nextStep()));
+        }
+        page.getChildren().add(bottom);
         page.setSpacing(18);
         page.setPadding(new Insets(0, 34, 34, 34));
         if (!subscribed) {
@@ -214,9 +235,34 @@ public class StudentView extends BorderPane {
                             "body")),
                     Ui.primary(tr("Choisir un enseignant", "Choose a teacher"), "star",
                             () -> requestNavigate("Mon profil")));
-            page.getChildren().add(1, notice);
+            page.getChildren().add(page.getChildren().indexOf(hero), notice);
         }
         setPage(page);
+    }
+
+    private VBox nextStepCard(NextStep step) {
+        boolean review = NextStep.REVIEW.equals(step.kind());
+        Label eyebrow = Ui.label(tr("PROCHAINE ÉTAPE", "NEXT STEP"), "eyebrow");
+        HBox header = Ui.hbox(10,
+                Icons.icon(review ? "star" : "arrow-right", 18, "#4A7C59"),
+                eyebrow, Ui.grow());
+        if (review) {
+            header.getChildren().add(Ui.badge(tr("Révisions", "Reviews"), "badge-wheat"));
+        }
+        Label title = Ui.label(step.title(), "title-md");
+        Label subtitle = Ui.label(step.subtitle(), "muted");
+        subtitle.setWrapText(true);
+        Button action = Ui.primary(step.actionLabel(), review ? "star" : "arrow-right",
+                () -> requestNextStep(step));
+        VBox card = Ui.card(header, title, subtitle, action);
+        card.getStyleClass().add("card-wheat");
+        return card;
+    }
+
+    private void requestNextStep(NextStep step) {
+        if (listener != null) {
+            listener.onOpenNextStep(step);
+        }
     }
 
     private VBox hero(StudentSummary summary) {
@@ -421,6 +467,80 @@ public class StudentView extends BorderPane {
         renderCourses.run();
     }
 
+    private VBox courseContent(CourseInfo course, String content) {
+        String courseKey = course.id() == null || course.id().isBlank()
+                ? course.title() : course.id();
+        List<String> blocks = new ArrayList<>();
+        for (String block : content.split("\\R\\s*\\R")) {
+            String text = block.trim();
+            if (!text.isEmpty()) {
+                blocks.add(text);
+            }
+        }
+
+        VBox container = Ui.vbox(10);
+        // The first block of seeded lessons is a plain title, not a section.
+        if (!blocks.isEmpty() && isLessonTitle(blocks.get(0))) {
+            String title = blocks.remove(0).replaceFirst("^#+\\s*", "");
+            Label titleLabel = Ui.label(title, "title-sm");
+            titleLabel.setWrapText(true);
+            container.getChildren().add(titleLabel);
+        }
+
+        Label summary = Ui.label("", "muted");
+        VBox list = Ui.vbox(10);
+        Runnable updateSummary = () -> {
+            int done = 0;
+            for (int i = 0; i < blocks.size(); i++) {
+                if (SectionStore.isDone(username, trackLabel, courseKey, i)) {
+                    done++;
+                }
+            }
+            summary.setText(tr(done + " / " + blocks.size()
+                            + (blocks.size() > 1 ? " sections comprises" : " section comprise"),
+                    done + " / " + blocks.size()
+                            + (blocks.size() > 1 ? " sections understood" : " section understood")));
+        };
+
+        for (int i = 0; i < blocks.size(); i++) {
+            int index = i;
+            String text = blocks.get(i);
+            boolean heading = text.startsWith("#");
+            if (heading) {
+                text = text.replaceFirst("^#+\\s*", "");
+            }
+            Label body = Ui.label(text, heading ? "title-sm" : "body");
+            body.setWrapText(true);
+
+            CheckBox understood = new CheckBox(tr("J'ai compris cette section",
+                    "I understand this section"));
+            understood.setSelected(SectionStore.isDone(username, trackLabel, courseKey, index));
+            understood.selectedProperty().addListener((observable, oldValue, newValue) -> {
+                SectionStore.setDone(username, trackLabel, courseKey, index, newValue);
+                updateSummary.run();
+            });
+
+            VBox card = Ui.vbox(8,
+                    Ui.hbox(8, Ui.badge(tr("Section ", "Section ") + (index + 1), "badge-muted"),
+                            Ui.grow(), understood),
+                    body);
+            card.getStyleClass().add("card-flat");
+            card.setPadding(new Insets(12, 14, 12, 14));
+            list.getChildren().add(card);
+        }
+        if (!blocks.isEmpty()) {
+            updateSummary.run();
+            container.getChildren().addAll(summary, list);
+        }
+        return container;
+    }
+
+    /** A short single line with no bullet or code marker is treated as the lesson title. */
+    private boolean isLessonTitle(String block) {
+        return !block.contains("\n") && block.length() <= 90
+                && !block.startsWith("-");
+    }
+
     private boolean matchesStudentCourseFilter(CourseInfo course, String query, String level) {
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase();
         if (!normalizedQuery.isEmpty()) {
@@ -462,10 +582,9 @@ public class StudentView extends BorderPane {
                         Ui.toneBadge(course.state(), course.tone())),
                 title, desc, Ui.divider());
         if (course.content() != null && !course.content().isBlank()) {
-            Label contentLabel = Ui.label(course.content(), "body");
-            contentLabel.setWrapText(true);
-            content.getChildren().add(Ui.vbox(4,
-                    Ui.label(tr("Contenu", "Content"), "field-label"), contentLabel));
+            content.getChildren().add(Ui.vbox(6,
+                    Ui.label(tr("Contenu", "Content"), "field-label"),
+                    courseContent(course, course.content())));
         }
 
         VBox courseExercises = Ui.vbox(8);
@@ -605,7 +724,9 @@ public class StudentView extends BorderPane {
     private boolean matchesStudentExerciseFilter(ExerciseInfo exercise, String query, String level, String difficulty) {
         String normalizedQuery = query == null ? "" : query.trim().toLowerCase();
         if (!normalizedQuery.isEmpty()) {
-            String haystack = (exercise.title() + " " + exercise.description() + " " + exercise.expectedKeyword()).toLowerCase();
+            String haystack = (exercise.title() + " " + exercise.description() + " "
+                    + exercise.expectedKeyword() + " " + exercise.expectedOutput() + " "
+                    + String.join(" ", exercise.hints())).toLowerCase();
             if (!haystack.contains(normalizedQuery)) {
                 return false;
             }
@@ -638,10 +759,17 @@ public class StudentView extends BorderPane {
         desc.setWrapText(true);
 
         TextArea editor = new TextArea();
-        editor.setPromptText(tr("// Écrivez votre solution ici…", "// Write your solution here…"));
-        editor.setPrefRowCount(11);
+        editor.setPromptText(tr("// Écrivez votre solution ici… (Ctrl+Entrée pour vérifier)",
+                "// Write your solution here… (Ctrl+Enter to check)"));
+        editor.setPrefRowCount(12);
         editor.setStyle("-fx-font-family: 'Consolas'; -fx-font-size: 13px;");
-        editor.setText(tr("// Langage : ", "// Language: ") + trackLabel + "\n\n");
+
+        String savedDraft = DraftStore.load(username, trackLabel, exercise.id());
+        editor.setText(savedDraft == null || savedDraft.isBlank()
+                ? tr("// Langage : ", "// Language: ") + trackLabel + "\n\n"
+                : savedDraft);
+        editor.textProperty().addListener((observable, oldValue, newValue) ->
+                DraftStore.save(username, trackLabel, exercise.id(), newValue));
 
         Button check = Ui.primary(tr("Vérifier ma solution", "Check my solution"), "check",
                 () -> {
@@ -651,12 +779,44 @@ public class StudentView extends BorderPane {
                 });
         check.setMaxWidth(Double.MAX_VALUE);
 
+        editor.setOnKeyPressed(event -> {
+            if (event.getCode() == KeyCode.ENTER && event.isControlDown()) {
+                check.fire();
+                event.consume();
+            } else if (event.getCode() == KeyCode.TAB) {
+                editor.replaceSelection("    ");
+                event.consume();
+            }
+        });
+
+        VBox guidance = new VBox(8);
+        if (exercise.expectedOutput() != null && !exercise.expectedOutput().isBlank()) {
+            Label expected = Ui.label(exercise.expectedOutput(), "code-line");
+            expected.setWrapText(true);
+            guidance.getChildren().add(Ui.vbox(3,
+                    Ui.label(tr("SORTIE ATTENDUE", "EXPECTED OUTPUT"), "field-label"),
+                    expected));
+        }
+        if (!exercise.hints().isEmpty()) {
+            VBox hints = Ui.vbox(4);
+            for (int i = 0; i < exercise.hints().size(); i++) {
+                Label hint = Ui.label((i + 1) + ". " + exercise.hints().get(i), "body");
+                hint.setWrapText(true);
+                hints.getChildren().add(hint);
+            }
+            guidance.getChildren().add(Ui.vbox(4,
+                    Ui.label(tr("INDICES", "HINTS"), "field-label"), hints));
+        }
+        Label draftNote = Ui.label(tr(
+                "Votre brouillon est enregistré automatiquement sur cet ordinateur.",
+                "Your draft is saved automatically on this computer."), "muted-soft");
+
         VBox card = Ui.vbox(14,
                 Ui.hbox(8, Ui.badge(tr("Exercice", "Exercise"), "badge-moss"),
                         Ui.badge(tr("Niveau ", "Level ") + exercise.level(), "badge-wheat"),
                         Ui.badge(exercise.difficulty(), "badge-wheat")),
-                title, desc, Ui.divider(),
-                Ui.formField(tr("Votre code", "Your code"), editor), check);
+                title, desc, guidance, Ui.divider(),
+                Ui.formField(tr("Votre code", "Your code"), editor), draftNote, check);
         card.getStyleClass().add("card");
         card.setMaxWidth(820);
 
@@ -667,6 +827,9 @@ public class StudentView extends BorderPane {
     }
 
     public void showExerciseResult(ExerciseInfo exercise, TestResult result) {
+        if (result.correct()) {
+            DraftStore.clear(username, trackLabel, exercise.id());
+        }
         boolean fromCourse = exercise.courseId() != null
                 && currentCourseDetail != null
                 && exercise.courseId().equals(currentCourseDetail.id());
@@ -697,10 +860,22 @@ public class StudentView extends BorderPane {
         VBox card = Ui.vbox(14,
                 Ui.hbox(12, Icons.icon(result.correct() ? "check" : "code", 26,
                                 result.correct() ? "#7CB66A" : "#E5A93C"), title),
-                message,
+                message);
+        if (!result.correct() && !exercise.hints().isEmpty()) {
+            VBox hints = Ui.vbox(4);
+            for (String hint : exercise.hints()) {
+                Label line = Ui.label("• " + hint, "body");
+                line.setWrapText(true);
+                hints.getChildren().add(line);
+            }
+            card.getChildren().add(Ui.vbox(4,
+                    Ui.label(tr("INDICES", "HINTS"), "field-label"), hints));
+        }
+        card.getChildren().addAll(
                 result.correct()
                         ? Ui.banner(tr("Votre progression a été mise à jour.", "Your progress has been updated."), true)
-                        : Ui.banner("Relisez l'énoncé puis corrigez votre solution.", false),
+                        : Ui.banner(tr("Relisez l'énoncé puis corrigez votre solution.",
+                                "Read the statement again and fix your solution."), false),
                 result.correct()
                         ? Ui.hbox(10, retry, back, nextButton)
                         : Ui.hbox(10, retry, back));
@@ -1110,13 +1285,20 @@ public class StudentView extends BorderPane {
 
         VBox tips = Ui.card(
                 Ui.hbox(10, Icons.icon("star", 18, "#E5A93C"),
-                        Ui.label(tr("Comment progresser ?", "How to progress?"), "title-sm")),
-                Ui.label(tr("• Terminez les cours pour gagner de la progression.",
-                        "• Complete courses to increase your progress."), "body"),
-                Ui.label(tr("• Réussissez les exercices pour consolider vos acquis.",
-                        "• Pass exercises to reinforce your skills."), "body"),
-                Ui.label(tr("• Passez les tests pour valider chaque niveau.",
-                        "• Pass tests to validate each level."), "body"));
+                        Ui.label(tr("Comment progresser ?", "How to progress?"), "title-sm")));
+        if (progress.tips().isEmpty()) {
+            tips.getChildren().add(Ui.label(tr(
+                    "• Terminez les cours pour gagner de la progression.",
+                    "• Complete courses to increase your progress."), "body"));
+        } else {
+            for (String tip : progress.tips()) {
+                Label line = Ui.label("• " + tip, "body");
+                line.setWrapText(true);
+                tips.getChildren().add(line);
+            }
+        }
+        tips.getChildren().add(Ui.secondary(tr("Réviser mes erreurs", "Review my mistakes"),
+                "star", this::requestReview));
 
         HBox levelsRow = Ui.hbox(14);
         for (LevelInfo level : levels) {
@@ -1130,6 +1312,91 @@ public class StudentView extends BorderPane {
                 tr("Un aperçu clair de votre avancement dans le parcours " + trackLabel + ".",
                         "A clear overview of your progress in the " + trackLabel + " track."),
                 null, content));
+    }
+
+    /* ============================================================= REVIEWS */
+    private void requestReview() {
+        if (listener != null) {
+            listener.onOpenReview();
+        }
+    }
+
+    public void showReview(List<ReviewEntry> entries) {
+        Button back = Ui.secondary(texts.navHome(), "arrow-left",
+                () -> requestNavigate("Accueil"));
+        VBox list = Ui.vbox(12);
+        if (entries == null || entries.isEmpty()) {
+            list.getChildren().add(Ui.card(Ui.empty(tr(
+                    "Aucune révision pour le moment. Les questions ratées apparaîtront ici.",
+                    "No reviews right now. Missed questions will appear here."))));
+        } else {
+            for (ReviewEntry entry : entries) {
+                list.getChildren().add(reviewCard(entry));
+            }
+        }
+        VBox page = Ui.page(tr("Révisions du jour", "Today's reviews"),
+                tr("Refaites les questions ratées pour consolider vos acquis.",
+                        "Redo missed questions to consolidate what you learned."),
+                back, list);
+        setPage(page);
+    }
+
+    private VBox reviewCard(ReviewEntry entry) {
+        Label prompt = Ui.label(entry.prompt(), "title-sm");
+        prompt.setWrapText(true);
+
+        ToggleGroup group = new ToggleGroup();
+        VBox options = Ui.vbox(6);
+        List<RadioButton> buttons = new ArrayList<>();
+        for (int i = 0; i < entry.options().size(); i++) {
+            RadioButton option = new RadioButton(optionLetter(i) + ". " + entry.options().get(i));
+            option.setToggleGroup(group);
+            option.setUserData(i);
+            option.setWrapText(true);
+            buttons.add(option);
+            options.getChildren().add(option);
+        }
+
+        Label feedback = Ui.label("", "body");
+        feedback.setWrapText(true);
+        feedback.setVisible(false);
+        feedback.setManaged(false);
+
+        Button check = Ui.primary(tr("Vérifier", "Check"), "check", () -> {
+        });
+        check.setOnAction(event -> {
+            if (group.getSelectedToggle() == null) {
+                feedback.setText(tr("Choisissez une réponse.", "Choose an answer."));
+                feedback.setVisible(true);
+                feedback.setManaged(true);
+                return;
+            }
+            int selected = (int) group.getSelectedToggle().getUserData();
+            if (listener != null) {
+                listener.onReviewAnswer(entry, selected);
+            }
+            boolean correct = selected == entry.correctIndex();
+            feedback.setText(correct
+                    ? tr("Bonne réponse ! Cette question est acquise.",
+                            "Correct! This question is now mastered.")
+                    : tr("Bonne réponse : " + optionLetter(entry.correctIndex()) + ". "
+                            + entry.correctText() + ". Elle reviendra demain.",
+                            "Correct answer: " + optionLetter(entry.correctIndex()) + ". "
+                                    + entry.correctText() + ". It will come back tomorrow."));
+            feedback.getStyleClass().removeAll("answer-correct", "answer-wrong");
+            feedback.getStyleClass().add(correct ? "answer-correct" : "answer-wrong");
+            feedback.setVisible(true);
+            feedback.setManaged(true);
+            buttons.forEach(button -> button.setDisable(true));
+            check.setDisable(true);
+        });
+
+        HBox header = Ui.hbox(8,
+                Ui.badge(tr("Niveau ", "Level ") + entry.level(), "badge-moss"),
+                Ui.badge(tr("Question ", "Question ") + (entry.index() + 1), "badge-wheat"));
+        VBox card = Ui.card(header, prompt, options, check, feedback);
+        card.getStyleClass().add("card-flat");
+        return card;
     }
 
     /* ============================================================= PROFILE */

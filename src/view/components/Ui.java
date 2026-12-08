@@ -26,6 +26,7 @@ import javafx.scene.shape.StrokeLineCap;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
+import javafx.stage.Screen;
 import model.ActivityInfo;
 import model.StatInfo;
 import model.Tone;
@@ -391,6 +392,37 @@ public final class Ui {
         scroll.getStyleClass().add("content-scroll");
         scroll.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
         return scroll;
+    }
+
+    /**
+     * Wraps a dialog form in a scroll pane whose height is capped to the screen.
+     * This keeps the validation buttons of long forms visible on small displays.
+     */
+    public static StackPane dialogContent(Node content) {
+        if (content instanceof Region region) {
+            region.setMaxWidth(Region.USE_PREF_SIZE);
+        }
+        ScrollPane scroll = new ScrollPane(content);
+        scroll.setFitToWidth(true);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroll.setMinHeight(0);
+        scroll.getStyleClass().add("dialog-scroll");
+        scroll.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
+
+        Screen screen = Screen.getPrimary();
+        double screenHeight = screen == null ? 720 : screen.getVisualBounds().getHeight();
+        double cap = Math.max(240, screenHeight * 0.62);
+        double width = content instanceof Region region ? region.getPrefWidth() : -1;
+        double contentHeight = content.prefHeight(width);
+        double viewport = contentHeight > 0 ? Math.min(contentHeight + 8, cap) : cap;
+        scroll.setPrefHeight(viewport);
+        scroll.setPrefViewportHeight(viewport);
+
+        StackPane wrapper = new StackPane(scroll);
+        wrapper.setAlignment(Pos.TOP_CENTER);
+        wrapper.setMinHeight(0);
+        return wrapper;
     }
 
     public static VBox sectionTitle(String title, String actionText, Runnable action) {

@@ -132,11 +132,18 @@ public final class TeacherModel {
 
     public String addExercise(String track, int level, String title, String description,
                               String difficulty, String expectedKeyword, String courseId) {
+        return addExercise(track, level, title, description, difficulty, expectedKeyword,
+                "", java.util.List.of(), courseId);
+    }
+
+    public String addExercise(String track, int level, String title, String description,
+                              String difficulty, String expectedKeyword, String expectedOutput,
+                              java.util.List<String> hints, String courseId) {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
         return state.addExercise(session.username(), track, level, title, description,
-                difficulty, expectedKeyword, courseId);
+                difficulty, expectedKeyword, expectedOutput, hints, courseId);
     }
 
     public String updateExercise(String id, String track, int level, String title,
@@ -149,6 +156,14 @@ public final class TeacherModel {
     public String updateExercise(String id, String track, int level, String title,
                                  String description, String difficulty,
                                  String expectedKeyword, String courseId) {
+        return updateExercise(id, track, level, title, description, difficulty,
+                expectedKeyword, "", java.util.List.of(), courseId);
+    }
+
+    public String updateExercise(String id, String track, int level, String title,
+                                 String description, String difficulty,
+                                 String expectedKeyword, String expectedOutput,
+                                 java.util.List<String> hints, String courseId) {
         ExerciseItem exercise = state.exercise(id);
         if (exercise == null) {
             return "Exercice introuvable.";
@@ -157,7 +172,7 @@ public final class TeacherModel {
             return "Cet exercice ne fait pas partie de vos langages.";
         }
         return state.updateExercise(session.username(), id, track, level, title, description,
-                difficulty, expectedKeyword, courseId);
+                difficulty, expectedKeyword, expectedOutput, hints, courseId);
     }
 
     public String deleteExercise(String id) {

@@ -109,7 +109,9 @@ public class LandingView extends StackPane {
         HBox topBar = new HBox(14);
         topBar.getStyleClass().add("landing-topbar");
         topBar.setAlignment(Pos.CENTER_LEFT);
-        topBar.setStyle("-fx-padding: 12 24;");
+        // Same 34px left inset as the welcome header below, so the logo aligns
+        // with the “Bienvenue sur CODISCO !” heading.
+        topBar.setStyle("-fx-padding: 12 24 12 34;");
         topBar.getChildren().addAll(brandMark, Ui.grow(),
                 Theme.themeToggle(this::refreshLogo), connect());
         return topBar;

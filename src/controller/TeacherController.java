@@ -149,12 +149,12 @@ public final class TeacherController implements TeacherView.Listener {
     @Override
     public void onSaveExercise(String id, String track, int level, String title,
                                String description, String difficulty, String expectedKeyword,
-                               String courseId) {
+                               String expectedOutput, List<String> hints, String courseId) {
         String error = id == null
                 ? model.addExercise(track, level, title, description, difficulty,
-                        expectedKeyword, courseId)
+                        expectedKeyword, expectedOutput, hints, courseId)
                 : model.updateExercise(id, track, level, title, description, difficulty,
-                        expectedKeyword, courseId);
+                        expectedKeyword, expectedOutput, hints, courseId);
         if (error != null) {
             view.showError(error);
             return;

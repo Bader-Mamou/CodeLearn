@@ -10,6 +10,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
+import model.AppState;
 import view.components.Icons;
 import view.components.Theme;
 import view.components.Ui;
@@ -116,7 +117,7 @@ public class SignUpView extends StackPane {
 
         name.setPromptText("Ex. Amine Ben Salah");
         username.setPromptText("Ex. amine01@exemple.com");
-        password.setPromptText("4 caractères minimum");
+        password.setPromptText("8 caractères minimum");
         confirmation.setPromptText("Confirmez le mot de passe");
 
         // Hauteur uniforme sur tous les champs (TextField et PasswordField
@@ -205,10 +206,10 @@ public class SignUpView extends StackPane {
         });
 
         Button helpBtn = Ui.textButton("? Aide", () -> Ui.showHelp("Inscription",
-                "Remplissez votre nom complet, identifiant et mot de passe (4 caractères min.).",
+                "Remplissez votre nom complet, email et mot de passe (8 caractères min.).",
                 "Le bouton « Créer mon compte » s'active automatiquement quand les champs sont valides.",
                 "Le champ mot de passe devient rouge si votre saisie est trop courte.",
-                "L'identifiant doit être unique (ex. amine01).",
+                "L'email doit être unique (ex. amine01@exemple.com).",
                 "Une fois inscrit, choisissez votre langue et votre parcours de programmation."));
 
         brandMark = new StackPane(Theme.logo(80).withEyeTracking());
@@ -247,9 +248,9 @@ public class SignUpView extends StackPane {
         Runnable updateState = () -> {
             boolean ok = !name.getText().trim().isEmpty()
                     && !username.getText().trim().isEmpty()
-                    && password.getText().length() >= 4;
+                    && password.getText().length() >= 8;
             create.setDisable(!ok);
-            if (!password.getText().isEmpty() && password.getText().length() < 4) {
+            if (!password.getText().isEmpty() && password.getText().length() < 8) {
                 password.setStyle("-fx-border-color: -danger; -fx-border-width: 1.5; -fx-border-radius: 10;");
             } else {
                 password.setStyle("");
@@ -287,7 +288,7 @@ public class SignUpView extends StackPane {
             showError("Le nom, l'email et le mot de passe sont obligatoires.");
             return;
         }
-        if (!login.contains("@") || !login.contains(".")) {
+        if (!AppState.isEmail(login)) {
             showError("Saisissez une adresse email valide.");
             return;
         }
