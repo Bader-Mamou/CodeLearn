@@ -1,12 +1,16 @@
 package view.components;
 
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Dialog;
+import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.ProgressIndicator;
@@ -27,6 +31,7 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
 import javafx.stage.Screen;
+import javafx.stage.Window;
 import model.ActivityInfo;
 import model.StatInfo;
 import model.Tone;
@@ -407,7 +412,7 @@ public final class Ui {
      */
     public static StackPane dialogContent(Node content) {
         if (content instanceof Region region) {
-            region.setMaxWidth(Region.USE_PREF_SIZE);
+            region.setMaxWidth(Double.MAX_VALUE);
         }
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
@@ -418,11 +423,14 @@ public final class Ui {
         scroll.setStyle("-fx-background: transparent; -fx-background-color: transparent;");
 
         Screen screen = Screen.getPrimary();
-        double screenHeight = screen == null ? 720 : screen.getVisualBounds().getHeight();
-        double cap = Math.max(240, screenHeight * 0.62);
-        double width = content instanceof Region region ? region.getPrefWidth() : -1;
+        double screenHeight = screen == null ? 900 : screen.getVisualBounds().getHeight();
+        double cap = Math.max(420, screenHeight * 0.78);
+        double width = content instanceof Region region && region.getPrefWidth() > 0
+                ? region.getPrefWidth() : 460;
+        scroll.setPrefViewportWidth(width + 18);
+        scroll.setPrefWidth(width + 18);
         double contentHeight = content.prefHeight(width);
-        double viewport = contentHeight > 0 ? Math.min(contentHeight + 8, cap) : cap;
+        double viewport = contentHeight > 0 ? Math.min(contentHeight + 16, cap) : cap;
         scroll.setPrefHeight(viewport);
         scroll.setPrefViewportHeight(viewport);
 
@@ -430,6 +438,133 @@ public final class Ui {
         wrapper.setAlignment(Pos.TOP_CENTER);
         wrapper.setMinHeight(0);
         return wrapper;
+    }
+
+    /**
+     * Applies the app stylesheets, enables resizing, measures the styled form
+     * height so dialogs open tall enough without manual resizing, and centers
+     * the dialog on its owner window.
+     */
+    public static void styleDialog(Dialog<?> dialog, Node ownerNode) {
+        if (ownerNode != null && ownerNode.getScene() != null) {
+            dialog.getDialogPane().getStylesheets().addAll(ownerNode.getScene().getStylesheets());
+            Window owner = ownerNode.getScene().getWindow();
+            if (owner != null) {
+                dialog.initOwner(owner);
+                dialog.setOnShowing(event -> sizeDialogContent(dialog, owner));
+                dialog.setOnShown(event -> finishDialogLayout(dialog, owner));
+            }
+        }
+        dialog.setResizable(true);
+        dialog.getDialogPane().getStyleClass().add("app-dialog");
+    }
+
+    /** Recomputes dialog height after dynamic form fields change visibility. */
+    public static void refreshDialogSize(Dialog<?> dialog, Node ownerNode) {
+        if (dialog == null || !dialog.isShowing() || ownerNode == null || ownerNode.getScene() == null) {
+            return;
+        }
+        Window owner = ownerNode.getScene().getWindow();
+        if (owner == null) {
+            return;
+        }
+        Platform.runLater(() -> {
+            sizeDialogContent(dialog, owner);
+            finishDialogLayout(dialog, owner);
+        });
+    }
+
+    private static void sizeDialogContent(Dialog<?> dialog, Window owner) {
+        DialogPane pane = dialog.getDialogPane();
+        pane.applyCss();
+        pane.layout();
+
+        Rectangle2D bounds = screenBoundsFor(owner);
+        double maxWidth = Math.max(360, bounds.getWidth() - 48);
+        double maxHeight = Math.max(360, bounds.getHeight() - 48);
+
+        ScrollPane scroll = findDialogScroll(pane.getContent());
+        if (scroll != null && scroll.getContent() != null) {
+            Node inner = scroll.getContent();
+            double width = inner instanceof Region region && region.getPrefWidth() > 0
+                    ? region.getPrefWidth() : scroll.getPrefViewportWidth();
+            if (width <= 0) {
+                width = 460;
+            }
+            double viewportWidth = Math.min(width + 18, maxWidth - 48);
+            scroll.setPrefViewportWidth(viewportWidth);
+            scroll.setPrefWidth(viewportWidth);
+
+            inner.applyCss();
+            double contentHeight = inner.prefHeight(width);
+            double otherHeight = pane.prefHeight(viewportWidth) - scroll.getPrefViewportHeight();
+            double chrome = otherHeight > 40 ? otherHeight : 160;
+            double maxViewport = Math.max(280, maxHeight - chrome - 40);
+            double viewportHeight = contentHeight > 0
+                    ? Math.min(contentHeight + 16, maxViewport)
+                    : maxViewport;
+            scroll.setPrefViewportHeight(viewportHeight);
+            scroll.setPrefHeight(viewportHeight);
+            pane.setPrefWidth(Region.USE_COMPUTED_SIZE);
+            pane.setPrefHeight(Region.USE_COMPUTED_SIZE);
+            pane.requestLayout();
+        }
+    }
+
+    private static void finishDialogLayout(Dialog<?> dialog, Window owner) {
+        DialogPane pane = dialog.getDialogPane();
+        pane.applyCss();
+        pane.layout();
+        Window dialogWindow = pane.getScene() == null ? null : pane.getScene().getWindow();
+        if (dialogWindow != null) {
+            dialogWindow.sizeToScene();
+        }
+        clampDialogToScreen(dialog, owner);
+        centerDialog(dialog, owner);
+    }
+
+    private static ScrollPane findDialogScroll(Node node) {
+        if (node instanceof ScrollPane scroll) {
+            return scroll;
+        }
+        if (node instanceof Parent parent) {
+            for (Node child : parent.getChildrenUnmodifiable()) {
+                ScrollPane found = findDialogScroll(child);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Rectangle2D screenBoundsFor(Window owner) {
+        List<Screen> screens = Screen.getScreensForRectangle(
+                owner.getX(), owner.getY(), owner.getWidth(), owner.getHeight());
+        Screen screen = screens.isEmpty() ? Screen.getPrimary() : screens.get(0);
+        return screen.getVisualBounds();
+    }
+
+    private static void clampDialogToScreen(Dialog<?> dialog, Window owner) {
+        Rectangle2D bounds = screenBoundsFor(owner);
+        double maxWidth = Math.max(360, bounds.getWidth() - 48);
+        double maxHeight = Math.max(360, bounds.getHeight() - 48);
+        dialog.setWidth(Math.min(dialog.getWidth(), maxWidth));
+        dialog.setHeight(Math.min(dialog.getHeight(), maxHeight));
+    }
+
+    private static void centerDialog(Dialog<?> dialog, Window owner) {
+        double width = dialog.getWidth();
+        double height = dialog.getHeight();
+        double x = owner.getX() + (owner.getWidth() - width) / 2;
+        double y = owner.getY() + (owner.getHeight() - height) / 2;
+
+        Rectangle2D bounds = screenBoundsFor(owner);
+        x = Math.max(bounds.getMinX(), Math.min(x, bounds.getMaxX() - width));
+        y = Math.max(bounds.getMinY(), Math.min(y, bounds.getMaxY() - height));
+
+        dialog.setX(x);
+        dialog.setY(y);
     }
 
     public static VBox sectionTitle(String title, String actionText, Runnable action) {

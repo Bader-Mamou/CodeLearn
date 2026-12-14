@@ -201,9 +201,12 @@ public final class TeacherModel {
             String last = activities.isEmpty()
                     ? "\u2014"
                     : activities.get(0).title();
+            int percent = new StudentModel(
+                    new Session(Role.STUDENT, user.username(), user.name(), "fr", user.track()),
+                    state).overallProgress();
             result.add(new StudentOverview(user.name(), user.username(),
                     ProgrammingLanguages.label(user.track()),
-                    progress.percent(), last));
+                    percent, last));
         }
         result.sort(Comparator.comparing(StudentOverview::name));
         return result;
@@ -288,8 +291,10 @@ public final class TeacherModel {
                 for (UserAccount user : state.students()) {
                     if (followsMyLanguages(user) && user.track().equalsIgnoreCase(code)) {
                         StudentProgress p = state.progress(user.username());
-                        int studentLevel = p.levelTestPassed(2) ? 3
-                                : p.levelTestPassed(1) ? 2 : 1;
+                        int t1 = testConfig(code, 1).passThreshold();
+                        int t2 = testConfig(code, 2).passThreshold();
+                        int studentLevel = p.levelTestPassed(2, t2) ? 3
+                                : p.levelTestPassed(1, t1) ? 2 : 1;
                         if (studentLevel == levelNumber) {
                             studentCount++;
                         }
@@ -298,7 +303,7 @@ public final class TeacherModel {
 
                 String title = state.levelName(code, levelNumber, names[lvl - 1]);
                 String description = state.levelDescription(code, levelNumber, defaults[lvl - 1]);
-                int threshold = state.levelThreshold(code, levelNumber);
+                int threshold = testConfig(code, levelNumber).passThreshold();
 
                 result.add(new TeacherLevelInfo(
                         code, track, levelNumber,
@@ -309,12 +314,11 @@ public final class TeacherModel {
         return result;
     }
 
-    public String updateLevelSettings(String track, int level, String title,
-                                      String description, int passThreshold) {
+    public String updateLevelSettings(String track, int level, String title, String description) {
         if (!languages().contains(track)) {
             return "Vous n'enseignez pas ce langage.";
         }
-        return state.updateLevelSettings(track, level, title, description, passThreshold);
+        return state.updateLevelSettings(track, level, title, description);
     }
 
     public TestConfig testConfig(String track, int level) {

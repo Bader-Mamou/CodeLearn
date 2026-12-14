@@ -166,9 +166,8 @@ public final class TeacherController implements TeacherView.Listener {
     }
 
     @Override
-    public void onSaveLevelSettings(String track, int level, String title,
-                                    String description, int passThreshold) {
-        String error = model.updateLevelSettings(track, level, title, description, passThreshold);
+    public void onSaveLevelSettings(String track, int level, String title, String description) {
+        String error = model.updateLevelSettings(track, level, title, description);
         if (error != null) {
             view.showError(error);
             return;

@@ -103,6 +103,7 @@ public final class StudentModel {
         Map<String, String> t = texts(session.language());
         String track = trackLabel();
         StudentProgress progress = progress();
+        int percent = overallProgress();
         return new StudentSummary(
                 t.get("greeting") + ", " + userName() + " !",
                 t.get("subtitle"),
@@ -110,7 +111,7 @@ public final class StudentModel {
                 fill(t.get("heroTitle"), track),
                 t.get("heroSubtitle"),
                 levelName(t),
-                progress.percent(),
+                percent,
                 progress.hearts(),
                 progress.heartsRemainingMs(),
                 streak(),
@@ -118,7 +119,7 @@ public final class StudentModel {
                 List.of(
                         new StatInfo(t.get("stat.average"), progress.averageScore() + "%", Tone.PURPLE),
                         new StatInfo(t.get("stat.tests"),
-                                progress.passedTests() + " / " + progress.testScores().size(), Tone.GREEN),
+                                passedTests() + " / " + progress.testScores().size(), Tone.GREEN),
                         new StatInfo(t.get("stat.time"), progress.totalTime(), Tone.PURPLE)),
                 activities(t),
                 nextStep(),
@@ -382,28 +383,58 @@ public final class StudentModel {
     }
 
     /**
-     * A level is completed when every course of the level, every exercise of
-     * the level, and the level test (score above configured threshold) are done.
+     * A level is completed as soon as the student passes its test (even if
+     * courses or exercises of that level were skipped).
      */
     public boolean levelCompleted(int level) {
+        return progress().levelTestPassed(level, testConfig(level).passThreshold());
+    }
+
+    /** Progression percentage (0..100) for a single level; passing its test reaches 100%. */
+    public int levelProgress(int level) {
+        if (levelCompleted(level)) {
+            return 100;
+        }
         StudentProgress progress = progress();
         List<CourseItem> levelCourses = state.coursesForTrack(trackCode()).stream()
                 .filter(course -> course.level() == level)
                 .toList();
-        boolean allCoursesDone = levelCourses.stream().allMatch(course ->
-                progress.completedCourses().contains(courseKey(course)));
-        if (!allCoursesDone) {
-            return false;
-        }
         List<ExerciseItem> levelExercises = state.exercisesForTrack(trackCode()).stream()
                 .filter(exercise -> exercise.level() == level)
                 .toList();
-        boolean allExercisesDone = levelExercises.stream().allMatch(exercise ->
-                progress.completedExercises().contains(exerciseKey(exercise.id())));
-        if (!allExercisesDone) {
-            return false;
+        int done = 0;
+        for (CourseItem course : levelCourses) {
+            if (progress.completedCourses().contains(courseKey(course))) {
+                done++;
+            }
         }
-        return progress.levelTestPassed(level, testConfig(level).passThreshold());
+        for (ExerciseItem exercise : levelExercises) {
+            if (progress.completedExercises().contains(exerciseKey(exercise.id()))) {
+                done++;
+            }
+        }
+        int totalSteps = levelCourses.size() + levelExercises.size() + 1;
+        return Math.min(99, (done * 100) / Math.max(1, totalSteps));
+    }
+
+    /** Overall track progression averaged across all levels (0..100). */
+    public int overallProgress() {
+        int sum = 0;
+        for (int level = 1; level <= LEVEL_COUNT; level++) {
+            sum += levelProgress(level);
+        }
+        return Math.round(sum / (float) LEVEL_COUNT);
+    }
+
+    /** Number of level tests passed using each level's configured threshold. */
+    public int passedTests() {
+        int passed = 0;
+        for (int level = 1; level <= LEVEL_COUNT; level++) {
+            if (levelCompleted(level)) {
+                passed++;
+            }
+        }
+        return passed;
     }
 
     public List<LevelInfo> levels() {
@@ -413,7 +444,7 @@ public final class StudentModel {
         for (int level = 1; level <= LEVEL_COUNT; level++) {
             result.add(new LevelInfo(levelTag(t, level), levelName(t, level),
                     levelDescription(t, level, track), levelStatus(t, level),
-                    levelUnlocked(level)));
+                    levelUnlocked(level), levelProgress(level)));
         }
         return result;
     }
@@ -772,7 +803,7 @@ public final class StudentModel {
 
     public ProgressInfo progressInfo() {
         StudentProgress progress = progress();
-        int percent = progress.percent();
+        int percent = overallProgress();
         int done = 0;
         int total = 0;
         for (CourseItem item : state.coursesForTrack(trackCode())) {
@@ -800,7 +831,7 @@ public final class StudentModel {
         } else if (exercisesTotal > 0) {
             tips.add("Tous les exercices sont termin\u00e9s : visez maintenant le test du niveau.");
         }
-        if (progress.passedTests() == 0) {
+        if (passedTests() == 0) {
             tips.add("Passez un test de niveau : la correction d\u00e9taill\u00e9e vous montre quoi revoir.");
         }
         if (tips.isEmpty()) {

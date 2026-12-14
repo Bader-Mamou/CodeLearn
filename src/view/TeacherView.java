@@ -7,7 +7,6 @@ import javafx.collections.transformation.FilteredList;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.geometry.Rectangle2D;
 import javafx.scene.Cursor;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -35,8 +34,6 @@ import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
-import javafx.stage.Screen;
-import javafx.stage.Window;
 import javafx.util.StringConverter;
 import model.ActivityInfo;
 import model.CourseItem;
@@ -91,7 +88,7 @@ public class TeacherView extends BorderPane {
 
         void onDeleteExercise(String id);
 
-        void onSaveLevelSettings(String track, int level, String title, String description, int passThreshold);
+        void onSaveLevelSettings(String track, int level, String title, String description);
     }
 
     private final TopBar topBar;
@@ -554,7 +551,7 @@ public class TeacherView extends BorderPane {
         }
 
         setPage(Ui.page("Niveaux",
-                "Sélectionnez un langage puis un niveau pour gérer ses cours, exercices, tests et paramètres.",
+                "Sélectionnez un langage puis un niveau pour gérer ses cours, exercices, test et paramètres.",
                 null, container));
     }
 
@@ -651,7 +648,7 @@ public class TeacherView extends BorderPane {
 
         Button coursTab = Ui.button("Cours (" + levelCourses.size() + ")", "chip");
         Button exTab = Ui.button("Exercices (" + levelExercises.size() + ")", "chip");
-        Button testsTab = Ui.button("Tests (" + levelQuestions.size() + ")", "chip");
+        Button testsTab = Ui.button("Test", "chip");
         Button settingsTab = Ui.button("Paramètres", "chip");
         List<Button> tabs = List.of(coursTab, exTab, testsTab, settingsTab);
         HBox tabBar = Ui.hbox(8, coursTab, exTab, testsTab, settingsTab);
@@ -924,25 +921,10 @@ public class TeacherView extends BorderPane {
         titleField.setPromptText("Ex. Découverte");
         titleField.getStyleClass().add("field");
 
-        ComboBox<Integer> threshold = new ComboBox<>();
-        threshold.getItems().setAll(50, 60, 70, 75, 80, 90);
-        if (!threshold.getItems().contains(level.passThreshold())) {
-            threshold.getItems().add(level.passThreshold());
-        }
-        threshold.setValue(level.passThreshold());
-        threshold.setMaxWidth(Double.MAX_VALUE);
-        threshold.getStyleClass().add("field");
-
         TextArea description = new TextArea(level.description());
         description.setPromptText("Objectifs et description du niveau");
         description.setPrefRowCount(2);
         description.setWrapText(true);
-
-        VBox titleBox = Ui.formField("TITRE DU NIVEAU", titleField);
-        HBox.setHgrow(titleBox, Priority.ALWAYS);
-        VBox thresholdBox = Ui.formField("SEUIL DE RÉUSSITE (%)", threshold);
-        thresholdBox.setMinWidth(190);
-        HBox topFields = Ui.hbox(12, titleBox, thresholdBox);
 
         Button save = Ui.primary("Enregistrer les paramètres", "check", () -> {
             if (titleField.getText() == null || titleField.getText().isBlank()) {
@@ -955,11 +937,12 @@ public class TeacherView extends BorderPane {
             }
             if (listener != null) {
                 listener.onSaveLevelSettings(level.trackCode(), level.levelNumber(),
-                        titleField.getText(), description.getText(), threshold.getValue());
+                        titleField.getText(), description.getText());
             }
         });
 
-        VBox box = Ui.vbox(12, topFields,
+        VBox box = Ui.vbox(12,
+                Ui.formField("TITRE DU NIVEAU", titleField),
                 Ui.formField("DESCRIPTION PÉDAGOGIQUE", description),
                 Ui.hbox(0, Ui.grow(), save));
         box.getStyleClass().add("card-flat");
@@ -1664,19 +1647,7 @@ public class TeacherView extends BorderPane {
     }
 
     private void styleDialog(Dialog<?> dialog) {
-        if (getScene() != null) {
-            dialog.getDialogPane().getStylesheets().addAll(getScene().getStylesheets());
-            Window owner = getScene().getWindow();
-            if (owner != null) {
-                dialog.initOwner(owner);
-                dialog.setOnShown(event -> {
-                    clampDialogToScreen(dialog, owner);
-                    centerDialog(dialog, owner);
-                });
-            }
-        }
-        dialog.setResizable(true);
-        dialog.getDialogPane().getStyleClass().add("app-dialog");
+        Ui.styleDialog(dialog, this);
     }
 
     /**
@@ -1685,36 +1656,6 @@ public class TeacherView extends BorderPane {
      */
     private StackPane centeredContent(Node content) {
         return Ui.dialogContent(content);
-    }
-
-    /** Keeps a dialog fully inside the visible screen area. */
-    private static void clampDialogToScreen(Dialog<?> dialog, Window owner) {
-        List<Screen> screens = Screen.getScreensForRectangle(
-                owner.getX(), owner.getY(), owner.getWidth(), owner.getHeight());
-        Screen screen = screens.isEmpty() ? Screen.getPrimary() : screens.get(0);
-        Rectangle2D bounds = screen.getVisualBounds();
-        double maxWidth = Math.max(320, bounds.getWidth() - 48);
-        double maxHeight = Math.max(280, bounds.getHeight() - 48);
-        dialog.setWidth(Math.min(dialog.getWidth(), maxWidth));
-        dialog.setHeight(Math.min(dialog.getHeight(), maxHeight));
-    }
-
-    /** Centers a dialog on its owner window and keeps it inside the screen. */
-    private static void centerDialog(Dialog<?> dialog, Window owner) {
-        double width = dialog.getWidth();
-        double height = dialog.getHeight();
-        double x = owner.getX() + (owner.getWidth() - width) / 2;
-        double y = owner.getY() + (owner.getHeight() - height) / 2;
-
-        List<Screen> screens = Screen.getScreensForRectangle(
-                owner.getX(), owner.getY(), owner.getWidth(), owner.getHeight());
-        Screen screen = screens.isEmpty() ? Screen.getPrimary() : screens.get(0);
-        Rectangle2D bounds = screen.getVisualBounds();
-        x = Math.max(bounds.getMinX(), Math.min(x, bounds.getMaxX() - width));
-        y = Math.max(bounds.getMinY(), Math.min(y, bounds.getMaxY() - height));
-
-        dialog.setX(x);
-        dialog.setY(y);
     }
 
     private void requestNavigate(String page) {

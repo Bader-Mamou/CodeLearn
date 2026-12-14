@@ -6,7 +6,6 @@ import javafx.collections.transformation.FilteredList;
 import javafx.event.ActionEvent;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
@@ -31,8 +30,6 @@ import javafx.scene.paint.Color;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.Text;
-import javafx.stage.Screen;
-import javafx.stage.Window;
 import javafx.util.StringConverter;
 import model.AdminSummary;
 import model.AppState;
@@ -546,6 +543,8 @@ public class AdminView extends BorderPane {
         statusField.managedProperty().bind(statusField.visibleProperty());
         languagesField.visibleProperty().bind(role.valueProperty().isEqualTo(Role.TEACHER));
         languagesField.managedProperty().bind(languagesField.visibleProperty());
+        role.valueProperty().addListener((obs, oldRole, newRole) ->
+                Ui.refreshDialogSize(dialog, this));
 
         if (editing) {
             trackField.visibleProperty().unbind();
@@ -943,28 +942,7 @@ public class AdminView extends BorderPane {
     }
 
     private void styleDialog(Dialog<?> dialog) {
-        if (getScene() != null) {
-            dialog.getDialogPane().getStylesheets().addAll(getScene().getStylesheets());
-            Window owner = getScene().getWindow();
-            if (owner != null) {
-                dialog.initOwner(owner);
-                dialog.setOnShown(event -> clampDialogToScreen(dialog, owner));
-            }
-        }
-        dialog.setResizable(true);
-        dialog.getDialogPane().getStyleClass().add("app-dialog");
-    }
-
-    /** Keeps a dialog fully inside the visible screen area. */
-    private static void clampDialogToScreen(Dialog<?> dialog, Window owner) {
-        List<Screen> screens = Screen.getScreensForRectangle(
-                owner.getX(), owner.getY(), owner.getWidth(), owner.getHeight());
-        Screen screen = screens.isEmpty() ? Screen.getPrimary() : screens.get(0);
-        Rectangle2D bounds = screen.getVisualBounds();
-        double maxWidth = Math.max(320, bounds.getWidth() - 48);
-        double maxHeight = Math.max(280, bounds.getHeight() - 48);
-        dialog.setWidth(Math.min(dialog.getWidth(), maxWidth));
-        dialog.setHeight(Math.min(dialog.getHeight(), maxHeight));
+        Ui.styleDialog(dialog, this);
     }
 
     private void requestNavigate(String page) {

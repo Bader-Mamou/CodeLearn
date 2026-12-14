@@ -720,6 +720,22 @@ public final class AppState {
         return levelThresholds.getOrDefault(levelKey(track, level), StudentProgress.PASS_THRESHOLD);
     }
 
+    public String updateLevelSettings(String track, int level, String title, String description) {
+        if (level < 1 || level > 3) {
+            return "Le niveau doit \u00eatre compris entre 1 et 3.";
+        }
+        if (title == null || title.isBlank()) {
+            return "Le titre du niveau est obligatoire.";
+        }
+        if (description == null || description.isBlank()) {
+            return "La description du niveau est obligatoire.";
+        }
+        String key = levelKey(track, level);
+        levelNames.put(key, title.trim());
+        levelDescriptions.put(key, description.trim());
+        return null;
+    }
+
     public String updateLevelSettings(String track, int level, String description, int passThreshold) {
         String currentName = levelNames.getOrDefault(levelKey(track, level), "Niveau " + level);
         return updateLevelSettings(track, level, currentName, description, passThreshold);

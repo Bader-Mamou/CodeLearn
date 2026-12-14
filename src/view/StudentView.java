@@ -317,6 +317,14 @@ public class StudentView extends BorderPane {
         desc.setWrapText(true);
         desc.setMinHeight(42);
 
+        HBox progressHeader = Ui.hbox(6,
+                Ui.label(tr("Progression", "Progress"), "muted-soft"),
+                Ui.grow(),
+                Ui.label(level.progress() + " %", "field-label"));
+        ProgressBar levelBar = Ui.progress(level.progress());
+        Ui.fillWidth(levelBar);
+        VBox levelProgressBox = Ui.vbox(5, progressHeader, levelBar);
+
         Node action;
         if (level.unlocked()) {
             action = Ui.secondary(texts.openCourse(), "arrow-right",
@@ -330,7 +338,7 @@ public class StudentView extends BorderPane {
             action = locked;
         }
 
-        VBox card = Ui.vbox(10, top, name, desc, Ui.grow(), action);
+        VBox card = Ui.vbox(10, top, name, desc, levelProgressBox, Ui.grow(), action);
         card.getStyleClass().add(level.unlocked() ? "card" : "card-sand");
         card.setMaxWidth(Double.MAX_VALUE);
         card.setMinHeight(200);
@@ -392,6 +400,7 @@ public class StudentView extends BorderPane {
         courseLevelFilter.getStyleClass().add("field");
 
         HBox filters = Ui.filterBar();
+        VBox results = Ui.vbox(12);
         TextField courseSearch = Ui.searchField("Rechercher un titre ou une description…", query -> {
         });
         Runnable renderCourses = () -> {
@@ -399,10 +408,9 @@ public class StudentView extends BorderPane {
                     .filter(course -> matchesStudentCourseFilter(course, courseSearch.getText(),
                             courseLevelFilter.getValue()))
                     .toList();
-            VBox newList = Ui.vbox(12);
-            newList.getChildren().add(filters);
+            List<Node> nodes = new ArrayList<>();
             if (visibleCourses.isEmpty()) {
-                newList.getChildren().add(Ui.card(Ui.empty(tr(
+                nodes.add(Ui.card(Ui.empty(tr(
                         "Aucun cours n'est disponible pour " + trackLabel + " pour le moment.",
                         "No courses are available for " + trackLabel + " yet."))));
             } else {
@@ -414,7 +422,7 @@ public class StudentView extends BorderPane {
                     if (levelCourses.isEmpty()) {
                         continue;
                     }
-                    newList.getChildren().add(Ui.label(tr("Niveau ", "Level ") + level, "title-md"));
+                    nodes.add(Ui.label(tr("Niveau ", "Level ") + level, "title-md"));
                     for (CourseInfo course : levelCourses) {
                         Label title = Ui.label(course.title(), "title-sm");
                         Label desc = Ui.label(course.description(), "muted");
@@ -434,20 +442,20 @@ public class StudentView extends BorderPane {
                             Ui.setLocked(row);
                         }
                         row.getStyleClass().add("card-flat");
-                        newList.getChildren().add(row);
+                        nodes.add(row);
                     }
                 }
             }
-            VBox page = Ui.page(texts.navCourses(),
-                    tr("Votre parcours " + trackLabel + ", du premier pas aux concepts avancés.",
-                            "Your " + trackLabel + " path, from first steps to advanced concepts."),
-                    null, newList);
-            setPage(page);
+            results.getChildren().setAll(nodes);
         };
         courseLevelFilter.valueProperty().addListener((observable, oldValue, newValue) -> renderCourses.run());
         courseSearch.textProperty().addListener((observable, oldValue, newValue) -> renderCourses.run());
         filters.getChildren().addAll(courseSearch, courseLevelFilter);
         renderCourses.run();
+        setPage(Ui.page(texts.navCourses(),
+                tr("Votre parcours " + trackLabel + ", du premier pas aux concepts avancés.",
+                        "Your " + trackLabel + " path, from first steps to advanced concepts."),
+                null, Ui.vbox(12, filters, results)));
     }
 
     private VBox courseContent(CourseInfo course, String content) {
@@ -652,6 +660,7 @@ public class StudentView extends BorderPane {
         exerciseDifficultyFilter.getStyleClass().add("field");
 
         HBox filters = Ui.filterBar();
+        VBox results = Ui.vbox(12);
         TextField exerciseSearch = Ui.searchField("Rechercher un titre, une consigne ou un mot-clé…", query -> {
         });
         Runnable renderExercises = () -> {
@@ -659,10 +668,9 @@ public class StudentView extends BorderPane {
                     .filter(exercise -> matchesStudentExerciseFilter(exercise, exerciseSearch.getText(),
                             exerciseLevelFilter.getValue(), exerciseDifficultyFilter.getValue()))
                     .toList();
-            VBox newList = Ui.vbox(12);
-            newList.getChildren().add(filters);
+            List<Node> nodes = new ArrayList<>();
             if (visibleExercises.isEmpty()) {
-                newList.getChildren().add(Ui.card(Ui.empty(tr(
+                nodes.add(Ui.card(Ui.empty(tr(
                         "Aucun exercice n'est disponible pour " + trackLabel + " pour le moment.",
                         "No exercises are available for " + trackLabel + " yet."))));
             } else {
@@ -674,7 +682,7 @@ public class StudentView extends BorderPane {
                     if (levelExercises.isEmpty()) {
                         continue;
                     }
-                    newList.getChildren().add(Ui.label(tr("Niveau ", "Level ") + level, "title-md"));
+                    nodes.add(Ui.label(tr("Niveau ", "Level ") + level, "title-md"));
                     for (ExerciseInfo exercise : levelExercises) {
                         Label title = Ui.label(exercise.title(), "title-sm");
                         Label desc = Ui.label(exercise.description(), "muted");
@@ -698,21 +706,21 @@ public class StudentView extends BorderPane {
                         }
                         open.getStyleClass().add("small-button");
                         row.getStyleClass().add("card-flat");
-                        newList.getChildren().add(row);
+                        nodes.add(row);
                     }
                 }
             }
-            VBox page = Ui.page(texts.navExercises(),
-                    tr("Mettez la théorie en pratique avec des exercices corrigés.",
-                            "Put theory into practice with graded exercises."),
-                    null, newList);
-            setPage(page);
+            results.getChildren().setAll(nodes);
         };
         exerciseLevelFilter.valueProperty().addListener((observable, oldValue, newValue) -> renderExercises.run());
         exerciseDifficultyFilter.valueProperty().addListener((observable, oldValue, newValue) -> renderExercises.run());
         exerciseSearch.textProperty().addListener((observable, oldValue, newValue) -> renderExercises.run());
         filters.getChildren().addAll(exerciseSearch, exerciseLevelFilter, exerciseDifficultyFilter);
         renderExercises.run();
+        setPage(Ui.page(texts.navExercises(),
+                tr("Mettez la théorie en pratique avec des exercices corrigés.",
+                        "Put theory into practice with graded exercises."),
+                null, Ui.vbox(12, filters, results)));
     }
 
     private boolean matchesStudentExerciseFilter(ExerciseInfo exercise, String query, String level, String difficulty) {
